@@ -16,7 +16,7 @@ const TABS = [
   { id: 'home', label: 'Home', icon: 'H' },
   { id: 'invoices', label: 'Invoices', icon: 'I' },
   { id: 'customers', label: 'Customers', icon: 'C' },
-  { id: 'products', label: 'Products', icon: 'P' },
+  { id: 'products', label: 'Services', icon: 'P' },
   { id: 'settings', label: 'Settings', icon: 'S' },
 ];
 
@@ -77,9 +77,9 @@ export default function App() {
   switch (screen.name) {
     case 'invoices': body = <InvoiceList {...common} />; break;
     case 'invoiceForm': body = <InvoiceForm {...common} invoiceId={screen.invoiceId as string | undefined} />; break;
-    case 'invoiceView': body = <InvoiceView {...common} invoiceId={screen.invoiceId as string} />; break;
+    case 'invoiceView': body = <InvoiceView {...common} invoiceId={screen.invoiceId as string} openPay={screen.openPay} />; break;
     case 'customers': body = <CustomerList {...common} />; break;
-    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} />; break;
+    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} workCustomerId={screen.workCustomerId as string | undefined} />; break;
     case 'customerDetail': body = <CustomerDetail {...common} customerId={screen.customerId as string} />; break;
     case 'products': body = <ProductList {...common} />; break;
     case 'productForm': body = <ProductForm {...common} productId={screen.productId as string | undefined} />; break;

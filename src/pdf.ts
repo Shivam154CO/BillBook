@@ -16,18 +16,9 @@ export function buildInvoiceHtml(invoice: Invoice, settings: Settings): string {
       (it, idx) => `<tr>
         <td>${idx + 1}</td>
         <td>${esc(it.name)}</td>
-        <td class="r">${it.qty}</td>
-        <td class="r">${inr(it.price)}</td>
-        <td class="r">${it.discount}%<br/><span class="muted">${inr(it.discountAmt)}</span></td>
-        <td class="r">${it.gst}%</td>
+        <td class="r">${it.qty > 1 ? `${it.qty} \u00d7 ${inr(it.price)}` : inr(it.price)}</td>
         <td class="r">${inr(it.amount)}</td>
       </tr>`
-    )
-    .join('');
-  const gstRows = Object.values(c.gstBreakdown)
-    .filter((g) => g.taxable > 0 || g.tax > 0)
-    .map(
-      (g) => `<tr><td>GST ${g.rate}%</td><td class="r">${inr(g.taxable)}</td><td class="r">${inr(g.tax)}</td></tr>`
     )
     .join('');
   const statusColor = c.status === 'Paid' ? '#15803d' : c.status === 'Partially Paid' ? '#b45309' : '#b91c1c';
@@ -58,29 +49,23 @@ export function buildInvoiceHtml(invoice: Invoice, settings: Settings): string {
     <div class="head">
       <div>${logo ? `<img class="logo" src="data:image/jpeg;base64,${logo}"/><br/>` : ''}<div class="biz-name">${esc(biz.businessName || 'My Business')}</div>
         <div>${esc(biz.address || '')}</div>
-        <div>${biz.mobile ? 'Mobile: ' + esc(biz.mobile) : ''} ${biz.gstin ? ' &nbsp; GSTIN: ' + esc(biz.gstin) : ''}</div>
+        <div>${biz.mobile ? 'Mobile: ' + esc(biz.mobile) : ''}</div>
       </div>
       <div><div class="title">INVOICE</div>
         <div style="text-align:right;margin-top:8px">Invoice No: <b>${esc(invoice.number)}</b><br/>Date: ${fmtDate(invoice.date)}${invoice.dueDate ? `<br/>Due Date: ${fmtDate(invoice.dueDate)}` : ''}<br/><span class="pill">${esc(c.status)}</span></div>
       </div>
     </div>
     <div class="cols">
-      <div class="box"><h4>Billed To</h4><b>${esc(invoice.customerName)}</b><br/>${esc(invoice.customerAddress || '')}<br/>${invoice.customerMobile ? 'Mobile: ' + esc(invoice.customerMobile) : ''}${invoice.customerGstin ? '<br/>GSTIN: ' + esc(invoice.customerGstin) : ''}</div>
-      <div class="box"><h4>Payment</h4>Method: ${esc(invoice.paymentMethod || '-')}<br/>Amount Paid: ${inr(c.paid)}<br/>Balance Due: ${inr(c.pending)}</div>
+      <div class="box"><h4>Billed To</h4><b>${esc(invoice.customerName)}</b><br/>${invoice.customerMobile ? 'Mobile: ' + esc(invoice.customerMobile) : ''}</div>
+      <div class="box"><h4>Payment</h4>Amount Paid: ${inr(c.paid)}<br/>Pending: ${inr(c.pending)}</div>
     </div>
-    <table><thead><tr><th>#</th><th>Item</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Discount</th><th class="r">GST</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-    ${gstRows ? `<table style="width:320px;margin-left:auto"><thead><tr><th>GST Breakdown</th><th class="r">Taxable</th><th class="r">Tax</th></tr></thead><tbody>${gstRows}</tbody></table>` : ''}
+    <table><thead><tr><th>#</th><th>Service</th><th class="r">Amount</th><th class="r">Total</th></tr></thead><tbody>${rows}</tbody></table>
     <table class="totals"><tbody>
-      <tr><td>Subtotal</td><td class="r">${inr(c.subtotal)}</td></tr>
-      ${c.totalDiscount > 0 ? `<tr><td>Discount</td><td class="r">- ${inr(c.totalDiscount)}</td></tr>` : ''}
-      <tr><td>Taxable Amount</td><td class="r">${inr(c.taxable)}</td></tr>
-      <tr><td>GST</td><td class="r">${inr(c.taxTotal)}</td></tr>
-      <tr class="grand"><td>Grand Total</td><td class="r">${inr(c.grand)}</td></tr>
+      <tr class="grand"><td>Total</td><td class="r">${inr(c.grand)}</td></tr>
       <tr><td>Amount Paid</td><td class="r">${inr(c.paid)}</td></tr>
-      <tr><td><b>Balance Due</b></td><td class="r"><b>${inr(c.pending)}</b></td></tr>
+      <tr><td><b>Pending</b></td><td class="r"><b>${inr(c.pending)}</b></td></tr>
     </tbody></table>
     ${invoice.notes ? `<div class="note"><b>Notes:</b> ${esc(invoice.notes)}</div>` : ''}
-    ${settings?.terms ? `<div class="muted" style="margin-top:12px">${esc(settings.terms)}</div>` : ''}
     <div class="sig"><div class="sigline">Customer Signature</div><div class="sigline">For ${esc(biz.businessName || '')}<br/><br/>Authorised Signatory</div></div>
   </body></html>`;
 }
@@ -110,14 +95,14 @@ function csvCell(v: unknown): string {
 }
 
 export function buildInvoicesCsv(invoices: Invoice[]): string {
-  const head = ['Invoice Number', 'Date', 'Due Date', 'Customer', 'Mobile', 'Subtotal', 'Discount', 'Tax', 'Grand Total', 'Paid', 'Pending', 'Status', 'Payment Method'];
+  const head = ['Invoice Number', 'Date', 'Customer', 'Mobile', 'Service', 'Total', 'Paid', 'Pending', 'Status'];
   const lines = [head.join(',')];
   (invoices || []).forEach((inv) => {
     const c = calcInvoice(inv);
+    const service = inv.serviceType || inv.items?.[0]?.name || '';
     lines.push([
-      inv.number, inv.date, inv.dueDate || '', inv.customerName, inv.customerMobile || '',
-      round2(c.subtotal), round2(c.totalDiscount), round2(c.taxTotal), round2(c.grand),
-      round2(c.paid), round2(c.pending), c.status, inv.paymentMethod || '',
+      inv.number, inv.date, inv.customerName, inv.customerMobile || '', service,
+      round2(c.grand), round2(c.paid), round2(c.pending), c.status,
     ].map(csvCell).join(','));
   });
   return lines.join('\n');

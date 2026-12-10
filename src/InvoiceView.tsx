@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { calcInvoice, fmtDate, inr, num, todayISO, uid, PAYMENT_METHODS_VALUES } from './store';
+import { calcInvoice, fmtDate, inr, num, todayISO, uid, isFutureWork, serviceNameOf } from './store';
 import { shareInvoicePdf, printInvoicePdf, previewInvoicePdf } from './pdf';
 import { Btn, Field, Chips, ScreenHeader, StatusBadge, Row, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
+import { PAYMENT_METHODS_VALUES } from './store';
 
 interface InvoiceViewProps {
   data: AppData;
@@ -11,15 +12,16 @@ interface InvoiceViewProps {
   T: ThemeColors;
   go: (name: ScreenName, params?: Record<string, unknown>) => void;
   invoiceId: string;
+  openPay?: boolean;
 }
 
-export default function InvoiceView({ data, updateData, T, go, invoiceId }: InvoiceViewProps) {
+export default function InvoiceView({ data, updateData, T, go, invoiceId, openPay }: InvoiceViewProps) {
   const inv = data.invoices.find((i) => i.id === invoiceId);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<typeof PAYMENT_METHODS_VALUES[number]>('Cash');
   const [payDate, setPayDate] = useState(todayISO());
   const [payNote, setPayNote] = useState('');
-  const [showPay, setShowPay] = useState(false);
+  const [showPay, setShowPay] = useState(!!openPay);
   const [busy, setBusy] = useState(false);
   const [pdfMsg, setPdfMsg] = useState('');
 
@@ -33,6 +35,7 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
     );
   }
   const c = calcInvoice(inv);
+  const future = isFutureWork(inv);
 
   const doPdf = async (fn: (inv: Invoice, settings: AppData['settings']) => Promise<unknown>, label: string) => {
     setBusy(true);
@@ -80,6 +83,21 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
     Alert.alert('Payment recorded', `${inr(amt)} received via ${payMethod}.`);
   };
 
+  const markPaid = () => {
+    if (c.pending <= 0) return;
+    Alert.alert('Mark as Paid?', `Record ${inr(c.pending)} as paid (Cash, today) for ${inv.customerName}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Mark Paid', onPress: () => {
+        updateData((d) => {
+          const t = d.invoices.find((x) => x.id === inv.id);
+          if (!t) return;
+          t.payments = t.payments || [];
+          t.payments.push({ id: uid(), date: todayISO(), amount: c.pending, method: 'Cash', note: '' });
+        });
+      } },
+    ]);
+  };
+
   const delPayment = (p: { id: string; amount: number; date: string }) =>
     Alert.alert('Remove payment?', `Remove payment of ${inr(p.amount)} on ${fmtDate(p.date)}? The balance will increase.`, [
       { text: 'Cancel', style: 'cancel' },
@@ -87,15 +105,67 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
     ]);
 
   const delInvoice = () =>
-    Alert.alert('Delete Invoice?', `Delete ${inv.number}? This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => { updateData((d) => { d.invoices = d.invoices.filter((x) => x.id !== inv.id); }); go('invoices', {}); } },
-    ]);
+    Alert.alert(
+      future ? 'Delete Future Work?' : 'Delete Invoice?',
+      future ? `Delete the future work for ${inv.customerName}? This cannot be undone.` : `Delete ${inv.number}? This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => { updateData((d) => { d.invoices = d.invoices.filter((x) => x.id !== inv.id); }); go('invoices', {}); } },
+      ]
+    );
+
+  if (future) {
+    return (
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+        <ScreenHeader title="Future Work" subtitle={`Saved ${fmtDate(inv.date)}`} T={T} onBack={() => go('invoices', {})} />
+        <View style={{ backgroundColor: T.card, borderColor: T.amber, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12 }}>
+          <Text style={{ color: T.amber, fontSize: 11, fontWeight: '800' }}>FUTURE CUSTOMER / WORK \u2014 NO INVOICE YET</Text>
+          <Text style={{ color: T.text, fontWeight: '700', fontSize: 18, marginTop: 6 }}>{inv.customerName}</Text>
+          {inv.customerMobile ? <Text style={{ color: T.muted, marginTop: 2 }}>Mobile: {inv.customerMobile}</Text> : null}
+          <Text style={{ color: T.text, marginTop: 12 }}>Service: <Text style={{ fontWeight: '700' }}>{serviceNameOf(inv) || '-'}</Text></Text>
+          {inv.notes ? <Text style={{ color: T.muted, marginTop: 4 }}>Note: {inv.notes}</Text> : null}
+          <Text style={{ color: T.muted, fontSize: 12, marginTop: 10 }}>When the work is done, tap below to enter Paid/Pending amounts and create the invoice.</Text>
+        </View>
+        <Btn title="Start Work \u2014 Add Amounts & Create Invoice" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ marginTop: 14, paddingVertical: 14 }} />
+        <Btn title="Edit Details" variant="outline" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ marginTop: 10 }} />
+        <Btn title="Delete Future Work" variant="danger" T={T} onPress={delInvoice} style={{ marginTop: 10 }} />
+        <Btn title="Back to Invoices" variant="ghost" T={T} onPress={() => go('invoices', {})} style={{ marginTop: 8 }} />
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-      <ScreenHeader title={inv.number} subtitle={`${fmtDate(inv.date)}${inv.dueDate ? ' \u2022 Due ' + fmtDate(inv.dueDate) : ''}`} T={T} onBack={() => go('invoices', {})} />
-      <StatusBadge status={c.status} T={T} />
+      <ScreenHeader title={inv.number || 'Invoice'} subtitle={`${fmtDate(inv.date)}${serviceNameOf(inv) ? ' \u2022 ' + serviceNameOf(inv) : ''}`} T={T} onBack={() => go('invoices', {})} />
+
+      {/* Money summary — tap to update paid / add money */}
+      <TouchableOpacity onPress={() => (c.pending > 0 ? markPaid() : setShowPay(!showPay))} activeOpacity={0.85} style={{ backgroundColor: T.card, borderColor: c.pending > 0 ? T.amber : T.green, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <StatusBadge status={c.status} T={T} />
+          <Text style={{ color: T.muted, fontSize: 11 }}>{c.pending > 0 ? 'tap to mark paid / add money' : 'fully paid'}</Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+          <View style={{ flex: 1, minWidth: 100 }}>
+            <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>TOTAL</Text>
+            <Text style={{ color: T.text, fontSize: 17, fontWeight: '800', marginTop: 2 }}>{inr(c.grand)}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 100 }}>
+            <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>PAID</Text>
+            <Text style={{ color: T.green, fontSize: 17, fontWeight: '800', marginTop: 2 }}>{inr(c.paid)}</Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 100 }}>
+            <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>PENDING</Text>
+            <Text style={{ color: c.pending > 0 ? T.amber : T.green, fontSize: 17, fontWeight: '800', marginTop: 2 }}>{inr(c.pending)}</Text>
+          </View>
+        </View>
+      </TouchableOpacity>
+
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+        {c.pending > 0 && <Btn title={`Mark Paid (${inr(c.pending)})`} T={T} onPress={markPaid} style={{ flex: 1, minWidth: 150 }} />}
+        {c.pending > 0 && <Btn title="+ Add Money" variant="blue" T={T} onPress={() => setShowPay(true)} style={{ flex: 1, minWidth: 130 }} />}
+        <Btn title="Edit Invoice" variant="outline" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ flex: 1, minWidth: 130 }} />
+      </View>
+
       {pdfMsg && (
         <View style={{ backgroundColor: T.red + '22', borderColor: T.red, borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12 }}>
           <Text style={{ color: T.red }}>{pdfMsg}</Text>
@@ -106,21 +176,15 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
         <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>FROM</Text>
         <Text style={{ color: T.text, fontWeight: '700', fontSize: 16, marginTop: 3 }}>{inv.business?.businessName || data.settings.businessName || 'My Business'}</Text>
         <Text style={{ color: T.muted }}>{inv.business?.address || data.settings.address || ''}</Text>
-        <Text style={{ color: T.muted }}>
-          {[inv.business?.mobile || data.settings.mobile, inv.business?.gstin || data.settings.gstin ? 'GSTIN: ' + (inv.business?.gstin || data.settings.gstin) : ''].filter(Boolean).join('  \u2022  ')}
-        </Text>
+        <Text style={{ color: T.muted }}>{inv.business?.mobile || data.settings.mobile || ''}</Text>
         <View style={{ height: 1, backgroundColor: T.border, marginVertical: 12 }} />
         <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>BILLED TO</Text>
         <Text style={{ color: T.text, fontWeight: '700', fontSize: 16, marginTop: 3 }}>{inv.customerName}</Text>
-        {inv.customerAddress && <Text style={{ color: T.muted }}>{inv.customerAddress}</Text>}
-        <Text style={{ color: T.muted }}>
-          {[inv.customerMobile, inv.customerGstin ? 'GSTIN: ' + inv.customerGstin : ''].filter(Boolean).join('  \u2022  ')}
-        </Text>
-        <Text style={{ color: T.muted, marginTop: 4 }}>Payment method: {inv.paymentMethod || '-'}</Text>
+        {inv.customerMobile ? <Text style={{ color: T.muted }}>Mobile: {inv.customerMobile}</Text> : null}
       </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12 }}>
-        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 8 }}>Items</Text>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 8 }}>Service</Text>
         {c.items.map((it, i) => (
           <View key={it.id || i} style={{ paddingVertical: 8, borderBottomWidth: i < c.items.length - 1 ? 1 : 0, borderBottomColor: T.border }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -128,29 +192,24 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
               <Text style={{ color: T.text, fontWeight: '700' }}>{inr(it.amount)}</Text>
             </View>
             <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>
-              {it.qty} \u00d7 {inr(it.price)}{it.discount > 0 ? `  \u2022  Discount ${it.discount}% (-${inr(it.discountAmt)})` : ''}  \u2022  GST {it.gst}% ({inr(it.tax)})
+              {it.qty > 1 ? `${it.qty} \u00d7 ${inr(it.price)}` : inr(it.price)}
+              {it.discount > 0 ? ` \u2022 Discount ${it.discount}%` : ''}
+              {it.gst > 0 ? ` \u2022 Tax ${it.gst}%` : ''}
             </Text>
           </View>
         ))}
         <View style={{ marginTop: 8 }}>
-          <Row label="Subtotal" value={inr(c.subtotal)} T={T} />
-          {c.totalDiscount > 0 && <Row label="Discount" value={'- ' + inr(c.totalDiscount)} T={T} color={T.green} />}
-          <Row label="Taxable" value={inr(c.taxable)} T={T} />
-          <Row label="GST" value={inr(c.taxTotal)} T={T} />
-          {Object.values(c.gstBreakdown).map((g) => (
-            <Row key={g.rate} label={`  GST ${g.rate}% on ${inr(g.taxable)}`} value={inr(g.tax)} T={T} />
-          ))}
-          <Row label="Grand Total" value={inr(c.grand)} T={T} bold color={T.accent} />
+          <Row label="Total" value={inr(c.grand)} T={T} bold color={T.accent} />
           <Row label="Paid" value={inr(c.paid)} T={T} color={T.green} />
-          <Row label="Balance Due" value={inr(c.pending)} T={T} bold color={c.pending > 0 ? T.amber : T.green} />
+          <Row label="Pending" value={inr(c.pending)} T={T} bold color={c.pending > 0 ? T.amber : T.green} />
         </View>
-        {inv.notes && <Text style={{ color: T.muted, marginTop: 8 }}>Notes: {inv.notes}</Text>}
+        {inv.notes && <Text style={{ color: T.muted, marginTop: 8 }}>Note: {inv.notes}</Text>}
       </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12 }}>
         <Text style={{ color: T.text, fontWeight: '800', marginBottom: 6 }}>Payments ({(inv.payments || []).length})</Text>
         {(inv.payments || []).length === 0 ? (
-          <Text style={{ color: T.muted }}>No payments recorded yet.</Text>
+          <Text style={{ color: T.muted }}>No money received yet \u2014 tap &ldquo;+ Add Money&rdquo; or &ldquo;Mark Paid&rdquo; above.</Text>
         ) : (
           [...inv.payments].sort((a, b) => String(b.date).localeCompare(String(a.date))).map((p) => (
             <View key={p.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: T.border }}>
@@ -164,10 +223,13 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId }: Invo
             </View>
           ))
         )}
-        {c.pending > 0 && !showPay && <Btn title="Record Payment" T={T} onPress={() => setShowPay(true)} style={{ marginTop: 12 }} />}
-        {showPay && (
+        {c.pending > 0 && !showPay && <Btn title="+ Add Money" T={T} onPress={() => setShowPay(true)} style={{ marginTop: 12 }} />}
+        {showPay && c.pending > 0 && (
           <View style={{ marginTop: 12 }}>
-            <Field label="Amount *" value={payAmount} onChangeText={setPayAmount} T={T} keyboardType="numeric" placeholder={`Pending: ${inr(c.pending)}`} />
+            <Field label="Amount Received (\u20B9) *" value={payAmount} onChangeText={setPayAmount} T={T} keyboardType="decimal-pad" placeholder={`Pending: ${inr(c.pending)}`} />
+            <TouchableOpacity onPress={() => setPayAmount(String(c.pending))} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12, alignSelf: 'flex-start' }}>
+              <Text style={{ color: T.text, fontSize: 13 }}>Use full pending: {inr(c.pending)}</Text>
+            </TouchableOpacity>
             <Field label="Date (YYYY-MM-DD) *" value={payDate} onChangeText={setPayDate} T={T} placeholder="2026-12-10" />
             <Text style={{ color: T.muted, fontSize: 11, fontWeight: '600', marginBottom: 5 }}>METHOD</Text>
             <Chips options={PAYMENT_METHODS_VALUES} selected={payMethod} onSelect={(v) => setPayMethod(v as string)} T={T} />

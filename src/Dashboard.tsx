@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { dashboardStats, last6Months, calcInvoice, fmtDate } from './store';
+import { dashboardStats, last6Months, calcInvoice, fmtDate, isFutureWork, serviceNameOf } from './store';
 import { Btn, StatCard, BarChart, StatusBadge, ScreenHeader, Empty, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
 
@@ -15,8 +15,12 @@ export default function Dashboard({ data, T, go }: DashboardProps) {
   const stats = dashboardStats(data.invoices);
   const chart = last6Months(data.invoices);
   const recent = [...data.invoices]
+    .filter((i) => !isFutureWork(i))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
     .slice(0, 5);
+  const futureWorks = data.invoices
+    .filter(isFutureWork)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
@@ -36,13 +40,33 @@ export default function Dashboard({ data, T, go }: DashboardProps) {
       </View>
 
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-        <Btn title="Create Invoice" T={T} onPress={() => go('invoiceForm', {})} style={{ flex: 1, minWidth: 140 }} />
-        <Btn title="Add Customer" T={T} variant="blue" onPress={() => go('customerForm', {})} style={{ flex: 1, minWidth: 140 }} />
+        <Btn title="Add Customer / Work" T={T} onPress={() => go('customerForm', {})} style={{ flex: 1, minWidth: 150 }} />
+        <Btn title="Customers" T={T} variant="blue" onPress={() => go('customers', {})} style={{ flex: 1, minWidth: 140 }} />
       </View>
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 16, flexWrap: 'wrap' }}>
         <Btn title="All Invoices" T={T} variant="outline" onPress={() => go('invoices', {})} style={{ flex: 1, minWidth: 140 }} />
         <Btn title="Reports" T={T} variant="outline" onPress={() => go('reports', {})} style={{ flex: 1, minWidth: 140 }} />
       </View>
+
+      {futureWorks.length > 0 && (
+        <>
+          <ScreenHeader title="Future Work" T={T} />
+          {futureWorks.slice(0, 5).map((inv) => (
+            <TouchableOpacity
+              key={inv.id}
+              onPress={() => go('invoiceView', { invoiceId: inv.id })}
+              activeOpacity={0.8}
+              style={{ backgroundColor: T.card, borderColor: T.amber, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}
+            >
+              <Text style={{ color: T.text, fontWeight: '700', fontSize: 15 }}>{inv.customerName}</Text>
+              <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>
+                {[serviceNameOf(inv), inv.customerMobile, fmtDate(inv.date)].filter(Boolean).join(' \u2022 ')}
+                {'  '}<Text style={{ color: T.amber, fontWeight: '700' }}>Tap to start work</Text>
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </>
+      )}
 
       <BarChart data={chart} T={T} />
 
@@ -50,10 +74,9 @@ export default function Dashboard({ data, T, go }: DashboardProps) {
       {recent.length === 0 ? (
         <Empty
           title="No invoices yet"
-          msg="Create your first invoice to start tracking sales and payments."
           T={T}
-          actionTitle="Create Invoice"
-          onAction={() => go('invoiceForm', {})}
+          actionTitle="Add Customer / Work"
+          onAction={() => go('customerForm', {})}
         />
       ) : (
         recent.map((inv) => {
@@ -68,7 +91,7 @@ export default function Dashboard({ data, T, go }: DashboardProps) {
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: T.text, fontWeight: '700', fontSize: 15 }}>{inv.customerName}</Text>
-                  <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>{inv.number} \u2022 {fmtDate(inv.date)}</Text>
+                  <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>{[serviceNameOf(inv), inv.number, fmtDate(inv.date)].filter(Boolean).join(' \u2022 ')}</Text>
                 </View>
                 <StatusBadge status={c.status} T={T} />
               </View>

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, Alert } from 'react-native';
-import { filterByRange, bucketsByRange, dashboardStats, topCustomers, calcInvoice, inr } from './store';
+import { filterByRange, bucketsByRange, dashboardStats, topCustomers, calcInvoice, inr, isFutureWork } from './store';
 import { buildInvoicesCsv, shareTextFile, shareReportPdf } from './pdf';
 import { Btn, Chips, ScreenHeader, StatCard, BarChart, Row, Empty, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
@@ -24,7 +24,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const filtered = useMemo(() => filterByRange(data.invoices, range), [data.invoices, range]);
+  const filtered = useMemo(() => filterByRange(data.invoices, range).filter((i) => !isFutureWork(i)), [data.invoices, range]);
   const stats = useMemo(() => dashboardStats(filtered), [filtered]);
   const buckets = useMemo(() => bucketsByRange(filtered, range === 'all' ? 'month' : range), [filtered, range]);
   const top = useMemo(() => topCustomers(filtered, 5), [filtered]);
@@ -65,11 +65,11 @@ export default function Reports({ data, T, go }: ReportsProps) {
     setBusy(false);
   };
 
-  if (data.invoices.length === 0) {
+  if (data.invoices.filter((i) => !isFutureWork(i)).length === 0) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <ScreenHeader title="Reports & Analytics" T={T} onBack={() => go('home', {})} />
-        <Empty title="No data yet" msg="Create invoices first \u2014 reports will appear here automatically." T={T} actionTitle="Create Invoice" onAction={() => go('invoiceForm', {})} />
+        <Empty title="No data yet" msg="Add customers/work first \u2014 reports will appear here automatically." T={T} actionTitle="Add Customer / Work" onAction={() => go('customerForm', {})} />
       </ScrollView>
     );
   }

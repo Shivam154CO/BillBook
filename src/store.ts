@@ -181,6 +181,59 @@ export function calcInvoice(invoice: Partial<Invoice>): InvoiceCalculation {
   };
 }
 
+export const isFutureWork = (inv: Partial<Invoice> | null | undefined): boolean => !!inv && inv.workType === 'future';
+
+export const serviceNameOf = (inv: Partial<Invoice> | null | undefined): string =>
+  (inv?.serviceType || inv?.items?.[0]?.name || '').trim();
+
+/** Distinct service names/types already used (saved services first, then past invoices), for quick-pick chips. */
+export function pastServiceTypes(data: AppData): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (raw: string | undefined | null) => {
+    const name = String(raw || '').trim();
+    const key = name.toLowerCase();
+    if (name && !seen.has(key)) { seen.add(key); out.push(name); }
+  };
+  (data.products || []).forEach((p) => add(p.name));
+  (data.invoices || []).forEach((inv) => {
+    add(inv.serviceType);
+    (inv.items || []).forEach((it) => add(it.name));
+  });
+  return out;
+}
+
+/**
+ * Find a saved customer by mobile (preferred) or name, updating their details,
+ * otherwise create them. Mutates the draft. Returns the customer id.
+ */
+export function upsertCustomer(draft: AppData, name: string, mobile: string): string {
+  const cleanName = name.trim();
+  const cleanMobile = mobile.trim();
+  const digits = cleanMobile.replace(/[^0-9]/g, '');
+  let found = digits
+    ? draft.customers.find((c) => (c.mobile || '').replace(/[^0-9]/g, '') === digits)
+    : undefined;
+  if (!found && cleanName) {
+    found = draft.customers.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
+  }
+  if (found) {
+    if (cleanName) found.name = cleanName;
+    if (cleanMobile) found.mobile = cleanMobile;
+    return found.id;
+  }
+  const id = uid();
+  draft.customers.unshift({
+    id,
+    name: cleanName,
+    mobile: cleanMobile,
+    address: '',
+    gstin: '',
+    createdAt: new Date().toISOString(),
+  });
+  return id;
+}
+
 export function nextInvoiceNumber(invoices: Invoice[], settings: Settings): { number: string; seq: number } {
   const prefix = (settings.prefix || 'INV').trim() || 'INV';
   let seq = Math.max(1, Math.floor(num(settings.nextSeq)) || 1);
@@ -202,6 +255,7 @@ export function dashboardStats(invoices: Invoice[]): DashboardStats {
   const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   let monthSales = 0;
   list.forEach((inv) => {
+    if (isFutureWork(inv)) return;
     const c = calcInvoice(inv);
     sales += c.grand;
     received += c.paid;
@@ -212,7 +266,7 @@ export function dashboardStats(invoices: Invoice[]): DashboardStats {
     sales: round2(sales),
     received: round2(received),
     pending: round2(pending),
-    count: list.length,
+    count: list.filter((i) => !isFutureWork(i)).length,
     monthSales: round2(monthSales),
   };
 }
@@ -226,7 +280,7 @@ export function last6Months(invoices: Invoice[]): MonthData[] {
     const label = d.toLocaleDateString('en-IN', { month: 'short' });
     let total = 0;
     (invoices || []).forEach((inv) => {
-      if (String(inv.date || '').startsWith(ym)) total += calcInvoice(inv).grand;
+      if (!isFutureWork(inv) && String(inv.date || '').startsWith(ym)) total += calcInvoice(inv).grand;
     });
     out.push({ label, ym, total: round2(total) });
   }
@@ -238,6 +292,7 @@ export function customerTotals(invoices: Invoice[], customerId: string, customer
   let outstanding = 0;
   let count = 0;
   (invoices || []).forEach((inv) => {
+    if (isFutureWork(inv)) return;
     const match = customerId ? inv.customerId === customerId : false;
     const matchByName = !customerId && customerName && inv.customerName === customerName;
     if (match || matchByName) {
@@ -253,6 +308,7 @@ export function customerTotals(invoices: Invoice[], customerId: string, customer
 export function topCustomers(invoices: Invoice[], limit = 5): TopCustomer[] {
   const map: Record<string, TopCustomer> = {};
   (invoices || []).forEach((inv) => {
+    if (isFutureWork(inv)) return;
     const k = inv.customerId || inv.customerName || 'Unknown';
     if (!map[k]) map[k] = { name: inv.customerName || 'Unknown', purchases: 0, pending: 0, count: 0 };
     const c = calcInvoice(inv);
@@ -300,7 +356,7 @@ export function bucketsByRange(invoices: Invoice[], range: string): BucketData[]
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
       let total = 0;
       (invoices || []).forEach((inv) => {
-        if (inv.date === key) total += calcInvoice(inv).grand;
+        if (!isFutureWork(inv) && inv.date === key) total += calcInvoice(inv).grand;
       });
       out.push({ label: d.toLocaleDateString('en-IN', { weekday: 'short' }), total: round2(total) });
     }
@@ -314,7 +370,7 @@ export function bucketsByRange(invoices: Invoice[], range: string): BucketData[]
       const label = new Date(y, m, 1).toLocaleDateString('en-IN', { month: 'short' });
       let total = 0;
       (invoices || []).forEach((inv) => {
-        if (String(inv.date || '').startsWith(ym)) total += calcInvoice(inv).grand;
+        if (!isFutureWork(inv) && String(inv.date || '').startsWith(ym)) total += calcInvoice(inv).grand;
       });
       out.push({ label, total: round2(total) });
     }

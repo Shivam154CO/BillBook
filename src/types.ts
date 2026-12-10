@@ -64,6 +64,10 @@ export interface Invoice {
   paymentMethod: string;
   payments: Payment[];
   createdAt: string;
+  /** 'invoice' = normal bill with amounts; 'future' = saved customer's upcoming work, no amount yet. Legacy invoices have neither. */
+  workType?: 'invoice' | 'future';
+  /** Primary service name/type (mirrors items[0].name for new records). */
+  serviceType?: string;
 }
 
 export interface AppData {
@@ -160,6 +164,10 @@ export interface NavScreen {
   invoiceId?: string;
   customerId?: string;
   productId?: string;
+  /** Prefill "Add Work" form for this existing customer (distinct from editing the customer). */
+  workCustomerId?: string;
+  /** Open the invoice screen with the "Add Money" payment form already expanded. */
+  openPay?: boolean;
 }
 
 export const PAYMENT_METHODS = [
