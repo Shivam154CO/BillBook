@@ -1,0 +1,195 @@
+export interface Settings {
+  businessName: string;
+  address: string;
+  mobile: string;
+  gstin: string;
+  logoBase64: string;
+  defaultGst: number;
+  prefix: string;
+  nextSeq: number;
+  currency: string;
+  terms: string;
+  theme: 'light' | 'dark';
+}
+
+export interface Customer {
+  id: string;
+  name: string;
+  mobile: string;
+  address: string;
+  gstin: string;
+  createdAt: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  desc: string;
+  price: number;
+  gst: number;
+  unit: string;
+  createdAt: string;
+}
+
+export interface Payment {
+  id: string;
+  date: string;
+  amount: number;
+  method: string;
+  note: string;
+}
+
+export interface InvoiceItem {
+  id: string;
+  name: string;
+  qty: number;
+  price: number;
+  discount: number;
+  gst: number;
+}
+
+export interface Invoice {
+  id: string;
+  number: string;
+  customerId: string;
+  customerName: string;
+  customerMobile: string;
+  customerAddress: string;
+  customerGstin: string;
+  business: Settings;
+  date: string;
+  dueDate: string;
+  items: InvoiceItem[];
+  notes: string;
+  paymentMethod: string;
+  payments: Payment[];
+  createdAt: string;
+}
+
+export interface AppData {
+  version: number;
+  settings: Settings;
+  customers: Customer[];
+  products: Product[];
+  invoices: Invoice[];
+}
+
+export interface ThemeColors {
+  bg: string;
+  card: string;
+  card2: string;
+  border: string;
+  text: string;
+  muted: string;
+  accent: string;
+  accent2: string;
+  input: string;
+  green: string;
+  amber: string;
+  red: string;
+  chip: string;
+  onAccent: string;
+}
+
+export interface InvoiceCalculation {
+  items: Array<InvoiceItem & {
+    gross: number;
+    discountAmt: number;
+    net: number;
+    tax: number;
+    amount: number;
+  }>;
+  subtotal: number;
+  totalDiscount: number;
+  taxable: number;
+  taxTotal: number;
+  grand: number;
+  paid: number;
+  pending: number;
+  gstBreakdown: Record<string, { rate: number; taxable: number; tax: number }>;
+  status: 'Paid' | 'Partially Paid' | 'Unpaid';
+}
+
+export interface DashboardStats {
+  sales: number;
+  received: number;
+  pending: number;
+  count: number;
+  monthSales: number;
+}
+
+export interface MonthData {
+  label: string;
+  ym: string;
+  total: number;
+}
+
+export interface CustomerTotals {
+  purchases: number;
+  outstanding: number;
+  count: number;
+}
+
+export interface TopCustomer {
+  name: string;
+  purchases: number;
+  pending: number;
+  count: number;
+}
+
+export interface BucketData {
+  label: string;
+  total: number;
+}
+
+export type ScreenName =
+  | 'home'
+  | 'invoices'
+  | 'invoiceForm'
+  | 'invoiceView'
+  | 'customers'
+  | 'customerForm'
+  | 'customerDetail'
+  | 'products'
+  | 'productForm'
+  | 'reports'
+  | 'settings';
+
+export interface NavScreen {
+  name: ScreenName;
+  invoiceId?: string;
+  customerId?: string;
+  productId?: string;
+}
+
+export const PAYMENT_METHODS = [
+  'Cash',
+  'UPI',
+  'Bank Transfer',
+  'Card',
+  'Cheque',
+  'Other',
+];
+
+export type PaymentMethod = typeof PAYMENT_METHODS[number];
+
+export const GST_RATES = [0, 5, 12, 18, 28];
+
+export type GstRate = typeof GST_RATES[number];
+
+export const STATUS_FILTERS = ['All', 'Paid', 'Partially Paid', 'Unpaid'];
+
+export type StatusFilter = typeof STATUS_FILTERS[number];
+
+export interface DateFilterOption {
+  label: string;
+  value: string;
+}
+
+export const DATE_FILTERS: DateFilterOption[] = [
+  { label: 'All Dates', value: 'all' },
+  { label: 'Today', value: 'today' },
+  { label: 'This Month', value: 'month' },
+  { label: 'This Year', value: 'year' },
+  { label: 'Custom', value: 'custom' },
+];

@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "My BillBook",
+    "slug": "BillBookRN",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.mybillbook.app"
+    },
+    "android": {
+      "package": "com.mybillbook.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0D1117",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "READ_MEDIA_IMAGES",
+        "CAMERA"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-sharing",
+      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow My BillBook to access your photos to add a business logo."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#0D1117",
+          "dark": {
+            "backgroundColor": "#0D1117"
+          }
+        }
+      ]
+    ]
+  }
+}
