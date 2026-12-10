@@ -10,6 +10,7 @@ export interface Settings {
   currency: string;
   terms: string;
   theme: 'light' | 'dark';
+  notificationsEnabled?: boolean;
 }
 
 export interface Customer {
@@ -68,6 +69,12 @@ export interface Invoice {
   workType?: 'invoice' | 'future';
   /** Primary service name/type (mirrors items[0].name for new records). */
   serviceType?: string;
+  /** Date (YYYY-MM-DD) to follow up on pending money / future work discussion. */
+  nextFollowUp?: string;
+  /** Discussion note recorded for the follow-up. */
+  followUpNote?: string;
+  /** Date (YYYY-MM-DD) the customer was last followed up with. */
+  lastFollowUp?: string;
 }
 
 export interface AppData {
@@ -157,6 +164,7 @@ export type ScreenName =
   | 'products'
   | 'productForm'
   | 'reports'
+  | 'followups'
   | 'settings';
 
 export interface NavScreen {
@@ -168,6 +176,40 @@ export interface NavScreen {
   workCustomerId?: string;
   /** Open the invoice screen with the "Add Money" payment form already expanded. */
   openPay?: boolean;
+  /** Open the invoice screen with the follow-up section already expanded. */
+  openFollow?: boolean;
+  /** Restrict the invoice list to a date range (from Reports day/week rows). */
+  focusFrom?: string;
+  focusTo?: string;
+}
+
+export interface DayReport {
+  date: string;
+  label: string;
+  sales: number;
+  received: number;
+  pending: number;
+  count: number;
+}
+
+export interface WeekReport {
+  from: string;
+  to: string;
+  label: string;
+  sales: number;
+  received: number;
+  pending: number;
+  count: number;
+}
+
+export interface FollowUpItem {
+  invoice: Invoice;
+  kind: 'pending' | 'future';
+  /** Effective reminder date (nextFollowUp, else dueDate for pending, else saved date). */
+  reminderDate: string;
+  overdue: boolean;
+  attention: boolean;
+  daysSince: number;
 }
 
 export const PAYMENT_METHODS = [

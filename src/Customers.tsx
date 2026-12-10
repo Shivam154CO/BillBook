@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput } from 'react-native';
-import { customerTotals, calcInvoice, fmtDate, inr, uid, num, todayISO, nextInvoiceNumber, pastServiceTypes, serviceNameOf, isFutureWork, upsertCustomer } from './store';
+import { customerTotals, calcInvoice, fmtDate, inr, uid, num, todayISO, nextInvoiceNumber, pastServiceTypes, serviceNameOf, isFutureWork, upsertCustomer, normalizeMobile } from './store';
 import { Btn, Field, Chips, ScreenHeader, Empty, Row, StatusBadge, ThemeColors } from './ui';
 import { AppData, Customer, ScreenName } from './types';
 
@@ -125,9 +125,9 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
 
   // If the typed mobile matches a saved customer, offer to fill their name.
   const mobileMatch = useMemo(() => {
-    const digits = mobile.replace(/[^0-9]/g, '');
+    const digits = normalizeMobile(mobile);
     if (digits.length < 7) return null;
-    return data.customers.find((c) => (c.mobile || '').replace(/[^0-9]/g, '') === digits && c.id !== workCustomerId) || null;
+    return data.customers.find((c) => normalizeMobile(c.mobile) === digits && c.id !== workCustomerId) || null;
   }, [data.customers, mobile, workCustomerId]);
 
   if (existing) {
@@ -264,7 +264,7 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
       )}
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
-        <Field label="Note / Tip (optional)" value={note} onChangeText={setNote} T={T} multiline />
+        <Field label="Note (optional)" value={note} onChangeText={setNote} T={T} multiline />
       </View>
 
       <Btn title={mode === 'future' ? 'Save Future Work' : 'Add Customer & Create Invoice'} T={T} onPress={save} style={{ marginTop: 14, paddingVertical: 14 }} />

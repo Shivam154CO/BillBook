@@ -11,17 +11,23 @@ interface InvoiceListProps {
   updateData: (mutator: (draft: AppData) => void) => void;
   T: ThemeColors;
   go: (name: ScreenName, params?: Record<string, unknown>) => void;
+  focusFrom?: string;
+  focusTo?: string;
 }
 
-export default function InvoiceList({ data, updateData, T, go }: InvoiceListProps) {
+export default function InvoiceList({ data, updateData, T, go, focusFrom, focusTo }: InvoiceListProps) {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<(typeof STATUS_FILTERS)[number]>('All');
+  const [focus, setFocus] = useState<{ from: string; to: string } | null>(
+    focusFrom && focusTo ? { from: focusFrom, to: focusTo } : null
+  );
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
     return [...data.invoices]
       .sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
       .filter((inv) => {
+        if (focus && (inv.date < focus.from || inv.date > focus.to)) return false;
         const future = isFutureWork(inv);
         if (status === 'Future Work' && !future) return false;
         if (status !== 'All' && status !== 'Future Work') {
@@ -34,7 +40,7 @@ export default function InvoiceList({ data, updateData, T, go }: InvoiceListProp
         }
         return true;
       });
-  }, [data.invoices, q, status]);
+  }, [data.invoices, q, status, focus]);
 
   const del = (inv: Invoice) =>
     Alert.alert(
@@ -74,6 +80,7 @@ export default function InvoiceList({ data, updateData, T, go }: InvoiceListProp
       { text: 'Cancel', style: 'cancel' },
       { text: 'View Invoice', onPress: () => go('invoiceView', { invoiceId: inv.id }) },
       { text: 'Add Money', onPress: () => go('invoiceView', { invoiceId: inv.id, openPay: true }) },
+      { text: 'Set Follow-up', onPress: () => go('invoiceView', { invoiceId: inv.id, openFollow: true }) },
     ];
     if (c.pending > 0) buttons.push({ text: `Mark Paid (${inr(c.pending)})`, onPress: () => markPaid(inv) });
     Alert.alert(`${inv.number} \u2022 ${c.status}`, `${inv.customerName}\nTotal ${inr(c.grand)} \u2022 Paid ${inr(c.paid)} \u2022 Pending ${inr(c.pending)}\n\nTap Mark Paid to settle it, or Add Money to record a part payment.`, buttons);
@@ -97,6 +104,13 @@ export default function InvoiceList({ data, updateData, T, go }: InvoiceListProp
           style={{ backgroundColor: T.input, borderColor: T.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, color: T.text, fontSize: 15, marginBottom: 10 }}
         />
         <Chips options={STATUS_FILTERS} selected={status} onSelect={(v) => setStatus(v as (typeof STATUS_FILTERS)[number])} T={T} />
+        {focus && (
+          <TouchableOpacity onPress={() => setFocus(null)} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.accent, borderWidth: 1, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 10, alignSelf: 'flex-start' }}>
+            <Text style={{ color: T.text, fontSize: 12, fontWeight: '700' }}>
+              {focus.from === focus.to ? fmtDate(focus.from) : `${fmtDate(focus.from)} \u2013 ${fmtDate(focus.to)}`} \u2022 tap to clear \u2715
+            </Text>
+          </TouchableOpacity>
+        )}
 
         {filtered.length === 0 ? (
           <Empty

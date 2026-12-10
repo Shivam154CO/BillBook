@@ -3,7 +3,8 @@ import { View, Text, ScrollView, Alert, Image, TouchableOpacity } from 'react-na
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { defaultSettings, emptyData } from './store';
+import { defaultSettings, emptyData, getFollowUpItems } from './store';
+import { buildReminders, cancelFollowUpReminders, requestNotificationPermission, scheduleFollowUpReminders } from './notifications';
 import { shareTextFile } from './pdf';
 import { Btn, Field, Chips, Row, ThemeColors } from './ui';
 import { AppData, Settings as SettingsType, ScreenName } from './types';
@@ -45,6 +46,24 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
   };
 
   const removeLogo = () => { set('logoBase64', ''); setMsg('Logo removed \u2014 press Save Settings.'); };
+
+  const enableNotifications = async () => {
+    setMsg('');
+    const perm = await requestNotificationPermission();
+    if (!perm.granted) {
+      Alert.alert('Notifications not enabled', 'Allow Notifications for My BillBook in phone Settings, then try again. In-app Follow-ups (bell tab) always work.');
+      return;
+    }
+    updateData((d) => { d.settings.notificationsEnabled = true; });
+    const n = await scheduleFollowUpReminders(buildReminders(getFollowUpItems(data.invoices)));
+    setMsg(`Follow-up reminders ON \u2014 ${n} scheduled at 10:00 AM on their dates.`);
+  };
+
+  const disableNotifications = async () => {
+    await cancelFollowUpReminders();
+    updateData((d) => { d.settings.notificationsEnabled = false; });
+    setMsg('Device follow-up reminders turned OFF. The in-app Follow-ups list still works.');
+  };
 
   const backup = async () => {
     setBusy(true);
@@ -152,6 +171,17 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
       </View>
 
       <Btn title={dirty ? 'Save Settings' : 'Settings Saved'} T={T} onPress={save} style={{ paddingVertical: 14, marginBottom: 16 }} />
+
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 4 }}>Follow-up Notifications</Text>
+        <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>
+          Reminds you at 10:00 AM on the follow-up date for pending money and future-work discussions. Set dates from the Follow-ups tab or any invoice.
+        </Text>
+        <Row label="Device reminders" value={s.notificationsEnabled ? 'ON' : 'OFF'} T={T} bold color={s.notificationsEnabled ? T.green : T.muted} />
+        <Btn title={s.notificationsEnabled ? 'Reschedule Reminders' : 'Enable Reminders'} T={T} onPress={enableNotifications} style={{ marginTop: 8 }} />
+        {s.notificationsEnabled && <Btn title="Turn OFF Device Reminders" variant="outline" T={T} onPress={disableNotifications} style={{ marginTop: 8 }} />}
+        <Btn title="Open Follow-ups" variant="ghost" T={T} onPress={() => go('followups', {})} style={{ marginTop: 4 }} />
+      </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
         <Text style={{ color: T.text, fontWeight: '800', marginBottom: 4 }}>Data Safety</Text>

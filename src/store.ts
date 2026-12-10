@@ -13,6 +13,9 @@ import {
   CustomerTotals,
   TopCustomer,
   BucketData,
+  DayReport,
+  WeekReport,
+  FollowUpItem,
   GstRate,
   PaymentMethod,
   StatusFilter,
@@ -203,6 +206,14 @@ export function pastServiceTypes(data: AppData): string[] {
   return out;
 }
 
+/** Digits only, dropping a leading +91 country code or trunk 0 so formats match. */
+export const normalizeMobile = (raw: string | undefined | null): string => {
+  let d = String(raw || '').replace(/[^0-9]/g, '');
+  if (d.length === 12 && d.startsWith('91')) d = d.slice(2);
+  else if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+};
+
 /**
  * Find a saved customer by mobile (preferred) or name, updating their details,
  * otherwise create them. Mutates the draft. Returns the customer id.
@@ -210,9 +221,9 @@ export function pastServiceTypes(data: AppData): string[] {
 export function upsertCustomer(draft: AppData, name: string, mobile: string): string {
   const cleanName = name.trim();
   const cleanMobile = mobile.trim();
-  const digits = cleanMobile.replace(/[^0-9]/g, '');
+  const digits = normalizeMobile(cleanMobile);
   let found = digits
-    ? draft.customers.find((c) => (c.mobile || '').replace(/[^0-9]/g, '') === digits)
+    ? draft.customers.find((c) => normalizeMobile(c.mobile) === digits)
     : undefined;
   if (!found && cleanName) {
     found = draft.customers.find((c) => c.name.trim().toLowerCase() === cleanName.toLowerCase());
@@ -377,4 +388,131 @@ export function bucketsByRange(invoices: Invoice[], range: string): BucketData[]
     return out;
   }
   return last6Months(invoices).map((x) => ({ label: x.label, total: x.total }));
+}
+
+/** Whole days from ISO date a to ISO date b (b - a). Invalid dates yield 0. */
+export function daysBetween(a: string, b: string): number {
+  const da = parseISODate(a);
+  const db = parseISODate(b);
+  if (!da || !db) return 0;
+  return Math.round((db.getTime() - da.getTime()) / 86400000);
+}
+
+const shortDate = (iso: string): string => {
+  const d = parseISODate(iso);
+  return d ? d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : iso;
+};
+
+function aggregateRange(invoices: Invoice[], from: string, to: string): Omit<DayReport, 'date' | 'label'> {
+  let sales = 0;
+  let received = 0;
+  let pending = 0;
+  let count = 0;
+  (invoices || []).forEach((inv) => {
+    if (isFutureWork(inv)) return;
+    if (!inv.date || inv.date < from || inv.date > to) return;
+    const c = calcInvoice(inv);
+    sales += c.grand;
+    received += c.paid;
+    pending += c.pending;
+    count += 1;
+  });
+  return { sales: round2(sales), received: round2(received), pending: round2(pending), count };
+}
+
+/** Day-wise sales report for the last N days (newest first), by invoice date. */
+export function dailySalesReport(invoices: Invoice[], days = 7): DayReport[] {
+  const out: DayReport[] = [];
+  const today = todayISO();
+  for (let i = 0; i < days; i++) {
+    const date = addDaysISO(today, -i);
+    const d = parseISODate(date);
+    out.push({
+      date,
+      label: d ? `${d.toLocaleDateString('en-IN', { weekday: 'short' })} ${shortDate(date)}` : date,
+      ...aggregateRange(invoices, date, date),
+    });
+  }
+  return out;
+}
+
+/** Week-wise sales report for the last N weeks (Monday\u2013Sunday, newest first), by invoice date. */
+export function weeklySalesReport(invoices: Invoice[], weeks = 8): WeekReport[] {
+  const out: WeekReport[] = [];
+  const now = new Date();
+  const monday = new Date(now);
+  monday.setDate(now.getDate() - ((now.getDay() + 6) % 7));
+  const mondayISO = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const currentMonday = mondayISO(monday);
+  for (let i = 0; i < weeks; i++) {
+    const from = addDaysISO(currentMonday, -7 * i);
+    const to = addDaysISO(from, 6);
+    out.push({
+      from,
+      to,
+      label: `${shortDate(from)} \u2013 ${shortDate(to)}`,
+      ...aggregateRange(invoices, from, to),
+    });
+  }
+  return out;
+}
+
+/** Money actually received on a given date (sum of payment records), across all invoices. */
+export function moneyReceivedOn(invoices: Invoice[], isoDate: string): number {
+  let total = 0;
+  (invoices || []).forEach((inv) => {
+    (inv.payments || []).forEach((p) => {
+      if (p.date === isoDate) total += num(p.amount);
+    });
+  });
+  return round2(total);
+}
+
+/**
+ * Follow-up queue: every pending-money invoice plus every future work.
+ * Pending items sort overdue-first, then by reminder date, then oldest invoice first.
+ */
+export function getFollowUpItems(invoices: Invoice[]): FollowUpItem[] {
+  const today = todayISO();
+  const items: FollowUpItem[] = [];
+  (invoices || []).forEach((inv) => {
+    const daysSince = Math.max(0, daysBetween(inv.date, today));
+    if (isFutureWork(inv)) {
+      const reminderDate = inv.nextFollowUp || inv.date || '';
+      items.push({
+        invoice: inv,
+        kind: 'future',
+        reminderDate,
+        overdue: !!inv.nextFollowUp && inv.nextFollowUp < today,
+        attention: true,
+        daysSince,
+      });
+      return;
+    }
+    const c = calcInvoice(inv);
+    if (c.pending <= 0) return;
+    const reminderDate = inv.nextFollowUp || inv.dueDate || '';
+    items.push({
+      invoice: inv,
+      kind: 'pending',
+      reminderDate,
+      overdue: !!reminderDate && reminderDate < today,
+      attention: reminderDate ? reminderDate <= today : daysSince >= 3,
+      daysSince,
+    });
+  });
+  const rank = (i: FollowUpItem) => (i.kind === 'pending' && i.overdue ? 0 : i.kind === 'pending' && i.reminderDate && i.reminderDate <= today ? 1 : 2);
+  return items.sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    const ra = a.reminderDate || a.invoice.date || '';
+    const rb = b.reminderDate || b.invoice.date || '';
+    if (ra !== rb) return ra < rb ? -1 : 1;
+    return String(a.invoice.date).localeCompare(String(b.invoice.date));
+  });
+}
+
+/** Count of follow-ups needing attention now (drives the navbar bell badge). */
+export function followUpAttentionCount(invoices: Invoice[]): number {
+  return getFollowUpItems(invoices).filter((i) => i.attention).length;
 }

@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
-import { dashboardStats, last6Months, calcInvoice, fmtDate, isFutureWork, serviceNameOf } from './store';
+import { Ionicons } from '@expo/vector-icons';
+import { dashboardStats, last6Months, calcInvoice, fmtDate, isFutureWork, serviceNameOf, moneyReceivedOn, todayISO, followUpAttentionCount, inr } from './store';
 import { Btn, StatCard, BarChart, StatusBadge, ScreenHeader, Empty, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
 
@@ -21,14 +22,37 @@ export default function Dashboard({ data, T, go }: DashboardProps) {
   const futureWorks = data.invoices
     .filter(isFutureWork)
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const receivedToday = moneyReceivedOn(data.invoices, todayISO());
+  const followDue = followUpAttentionCount(data.invoices);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false}>
-      <Text style={{ color: T.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 }}>MY BILLBOOK</Text>
-      <Text style={{ color: T.text, fontSize: 26, fontWeight: '800', marginTop: 2 }}>{s.businessName || 'My Business'}</Text>
-      <Text style={{ color: T.muted, marginBottom: 16 }}>
-        {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-      </Text>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: T.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 }}>MY BILLBOOK</Text>
+          <Text style={{ color: T.text, fontSize: 26, fontWeight: '800', marginTop: 2 }}>{s.businessName || 'My Business'}</Text>
+          <Text style={{ color: T.muted, marginBottom: 16 }}>
+            {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+          </Text>
+        </View>
+        <TouchableOpacity onPress={() => go('followups', {})} activeOpacity={0.8} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 18, width: 46, height: 46, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}>
+          <Ionicons name={followDue > 0 ? 'notifications' : 'notifications-outline'} size={22} color={followDue > 0 ? T.amber : T.muted} />
+          {followDue > 0 && (
+            <View style={{ position: 'absolute', top: -6, right: -6, backgroundColor: T.red, borderRadius: 10, minWidth: 20, height: 20, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{followDue > 99 ? '99+' : followDue}</Text>
+            </View>
+          )}
+        </TouchableOpacity>
+      </View>
+
+      {(receivedToday > 0 || followDue > 0) && (
+        <TouchableOpacity onPress={() => go('followups', {})} activeOpacity={0.85} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 13, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+          <Text style={{ color: T.muted, fontSize: 13 }}>Received today <Text style={{ color: T.green, fontWeight: '800' }}>{inr(receivedToday)}</Text></Text>
+          <Text style={{ color: followDue > 0 ? T.amber : T.muted, fontSize: 13, fontWeight: '700' }}>
+            {followDue > 0 ? `${followDue} follow-up(s) due \u2014 tap` : 'No follow-ups due'}
+          </Text>
+        </TouchableOpacity>
+      )}
 
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         <StatCard label="Total Sales" value={stats.sales.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} T={T} color={T.accent} />

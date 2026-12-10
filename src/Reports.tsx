@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, Alert } from 'react-native';
-import { filterByRange, bucketsByRange, dashboardStats, topCustomers, calcInvoice, inr, isFutureWork } from './store';
+import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
+import { filterByRange, bucketsByRange, dashboardStats, topCustomers, calcInvoice, inr, isFutureWork, dailySalesReport, weeklySalesReport, moneyReceivedOn, todayISO } from './store';
 import { buildInvoicesCsv, shareTextFile, shareReportPdf } from './pdf';
 import { Btn, Chips, ScreenHeader, StatCard, BarChart, Row, Empty, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
@@ -40,6 +40,11 @@ export default function Reports({ data, T, go }: ReportsProps) {
   }, [filtered]);
 
   const rangeLabel = RANGES.find((r) => r.value === range)?.label || range;
+  const daily = useMemo(() => dailySalesReport(data.invoices, 7), [data.invoices]);
+  const weekly = useMemo(() => weeklySalesReport(data.invoices, 8), [data.invoices]);
+  const receivedToday = moneyReceivedOn(data.invoices, todayISO());
+  const dailyMax = Math.max(1, ...daily.map((d) => d.sales));
+  const weeklyMax = Math.max(1, ...weekly.map((w) => w.sales));
 
   const exportCsv = async () => {
     setBusy(true);
@@ -98,6 +103,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
         <Row label="Paid" value={String(counts.paid)} T={T} color={T.green} />
         <Row label="Partially Paid" value={String(counts.partial)} T={T} color={T.amber} />
         <Row label="Unpaid" value={String(counts.unpaid)} T={T} color={T.red} />
+        <Row label="Money received today" value={inr(receivedToday)} T={T} bold color={T.green} />
         <View style={{ flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', marginTop: 8, backgroundColor: T.chip }}>
           {stats.count > 0 && counts.paid > 0 && <View style={{ flex: counts.paid, backgroundColor: T.green }} />}
           {stats.count > 0 && counts.partial > 0 && <View style={{ flex: counts.partial, backgroundColor: T.amber }} />}
@@ -106,6 +112,44 @@ export default function Reports({ data, T, go }: ReportsProps) {
       </View>
 
       <BarChart data={buckets} T={T} />
+
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Day-wise Sales \u2014 Last 7 Days</Text>
+        <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>By invoice date. Tap a day to see its invoices.</Text>
+        {daily.map((d) => (
+          <TouchableOpacity key={d.date} onPress={() => go('invoices', { focusFrom: d.date, focusTo: d.date })} activeOpacity={0.8} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.border }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: T.text, fontWeight: '700' }}>{d.label}</Text>
+              <Text style={{ color: T.accent, fontWeight: '800' }}>{inr(d.sales)}</Text>
+            </View>
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: T.chip, marginTop: 6, overflow: 'hidden' }}>
+              <View style={{ height: 6, width: `${Math.round((d.sales / dailyMax) * 100)}%`, backgroundColor: T.accent2, borderRadius: 3 }} />
+            </View>
+            <Text style={{ color: T.muted, fontSize: 12, marginTop: 5 }}>
+              {d.count} invoice(s) \u2022 Received {inr(d.received)} \u2022 <Text style={{ color: d.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(d.pending)}</Text>
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Week-wise Sales \u2014 Last 8 Weeks</Text>
+        <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>Monday to Sunday weeks, by invoice date. Tap a week to see its invoices.</Text>
+        {weekly.map((w) => (
+          <TouchableOpacity key={w.from} onPress={() => go('invoices', { focusFrom: w.from, focusTo: w.to })} activeOpacity={0.8} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.border }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Text style={{ color: T.text, fontWeight: '700' }}>{w.label}</Text>
+              <Text style={{ color: T.accent, fontWeight: '800' }}>{inr(w.sales)}</Text>
+            </View>
+            <View style={{ height: 6, borderRadius: 3, backgroundColor: T.chip, marginTop: 6, overflow: 'hidden' }}>
+              <View style={{ height: 6, width: `${Math.round((w.sales / weeklyMax) * 100)}%`, backgroundColor: T.accent2, borderRadius: 3 }} />
+            </View>
+            <Text style={{ color: T.muted, fontSize: 12, marginTop: 5 }}>
+              {w.count} invoice(s) \u2022 Received {inr(w.received)} \u2022 <Text style={{ color: w.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(w.pending)}</Text>
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
         <Text style={{ color: T.text, fontWeight: '800', marginBottom: 8 }}>Top Customers</Text>

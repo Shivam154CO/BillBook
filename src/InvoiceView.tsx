@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
-import { calcInvoice, fmtDate, inr, num, todayISO, uid, isFutureWork, serviceNameOf } from './store';
+import { calcInvoice, fmtDate, inr, num, todayISO, uid, isFutureWork, serviceNameOf, addDaysISO, parseISODate } from './store';
 import { shareInvoicePdf, printInvoicePdf, previewInvoicePdf } from './pdf';
+import { FollowUpEditor } from './FollowUps';
+import { buildReminders, scheduleFollowUpReminders } from './notifications';
 import { Btn, Field, Chips, ScreenHeader, StatusBadge, Row, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
 import { PAYMENT_METHODS_VALUES } from './store';
@@ -13,15 +15,19 @@ interface InvoiceViewProps {
   go: (name: ScreenName, params?: Record<string, unknown>) => void;
   invoiceId: string;
   openPay?: boolean;
+  openFollow?: boolean;
 }
 
-export default function InvoiceView({ data, updateData, T, go, invoiceId, openPay }: InvoiceViewProps) {
+export default function InvoiceView({ data, updateData, T, go, invoiceId, openPay, openFollow }: InvoiceViewProps) {
   const inv = data.invoices.find((i) => i.id === invoiceId);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<typeof PAYMENT_METHODS_VALUES[number]>('Cash');
   const [payDate, setPayDate] = useState(todayISO());
   const [payNote, setPayNote] = useState('');
   const [showPay, setShowPay] = useState(!!openPay);
+  const [showFollow, setShowFollow] = useState(!!openFollow);
+  const [fuDate, setFuDate] = useState(inv?.nextFollowUp || addDaysISO(todayISO(), 1));
+  const [fuNote, setFuNote] = useState(inv?.followUpNote || '');
   const [busy, setBusy] = useState(false);
   const [pdfMsg, setPdfMsg] = useState('');
 
@@ -36,6 +42,61 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
   }
   const c = calcInvoice(inv);
   const future = isFutureWork(inv);
+
+  const saveFollowUp = () => {
+    if (!parseISODate(fuDate)) return Alert.alert('Invalid date', 'Follow-up date must be YYYY-MM-DD.');
+    updateData((d) => {
+      const t = d.invoices.find((x) => x.id === inv.id);
+      if (!t) return;
+      t.nextFollowUp = fuDate;
+      t.followUpNote = fuNote.trim();
+    });
+    setShowFollow(false);
+    if (data.settings.notificationsEnabled) {
+      const item = {
+        invoice: { ...inv, nextFollowUp: fuDate, followUpNote: fuNote.trim() },
+        kind: future ? 'future' as const : 'pending' as const,
+        reminderDate: fuDate,
+        overdue: false,
+        attention: true,
+        daysSince: 0,
+      };
+      scheduleFollowUpReminders(buildReminders([item])).catch(() => {});
+    }
+    Alert.alert('Reminder saved', `Follow up on ${fmtDate(fuDate)}${data.settings.notificationsEnabled ? ' \u2014 you will be notified at 10:00 AM.' : '. Enable device reminders from the Follow-ups tab.'}`);
+  };
+
+  const markFollowedUp = () => {
+    updateData((d) => {
+      const t = d.invoices.find((x) => x.id === inv.id);
+      if (!t) return;
+      t.lastFollowUp = todayISO();
+      t.nextFollowUp = '';
+    });
+    setShowFollow(false);
+  };
+
+  const followUpCard = (
+    <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12 }}>
+      <Text style={{ color: T.text, fontWeight: '800', marginBottom: 6 }}>Follow-up</Text>
+      {inv.nextFollowUp ? (
+        <Text style={{ color: T.muted, fontSize: 13 }}>
+          Reminder: <Text style={{ color: T.amber, fontWeight: '700' }}>{fmtDate(inv.nextFollowUp)}</Text>
+          {inv.followUpNote ? ` \u2022 ${inv.followUpNote}` : ''}
+        </Text>
+      ) : (
+        <Text style={{ color: T.muted, fontSize: 13 }}>No follow-up reminder set for this {future ? 'future work' : 'pending money'}.</Text>
+      )}
+      {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 12, marginTop: 4 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+        <Btn title={inv.nextFollowUp ? 'Reschedule Follow-up' : 'Set Follow-up'} T={T} onPress={() => setShowFollow(!showFollow)} style={{ flex: 1, minWidth: 150 }} />
+        <Btn title="Mark Followed Up" variant="blue" T={T} onPress={markFollowedUp} style={{ flex: 1, minWidth: 150 }} />
+      </View>
+      {showFollow && (
+        <FollowUpEditor T={T} date={fuDate} setDate={setFuDate} note={fuNote} setNote={setFuNote} onSave={saveFollowUp} onCancel={() => setShowFollow(false)} />
+      )}
+    </View>
+  );
 
   const doPdf = async (fn: (inv: Invoice, settings: AppData['settings']) => Promise<unknown>, label: string) => {
     setBusy(true);
@@ -127,6 +188,7 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
           <Text style={{ color: T.muted, fontSize: 12, marginTop: 10 }}>When the work is done, tap below to enter Paid/Pending amounts and create the invoice.</Text>
         </View>
         <Btn title="Start Work \u2014 Add Amounts & Create Invoice" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ marginTop: 14, paddingVertical: 14 }} />
+        {followUpCard}
         <Btn title="Edit Details" variant="outline" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ marginTop: 10 }} />
         <Btn title="Delete Future Work" variant="danger" T={T} onPress={delInvoice} style={{ marginTop: 10 }} />
         <Btn title="Back to Invoices" variant="ghost" T={T} onPress={() => go('invoices', {})} style={{ marginTop: 8 }} />
@@ -165,6 +227,8 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
         {c.pending > 0 && <Btn title="+ Add Money" variant="blue" T={T} onPress={() => setShowPay(true)} style={{ flex: 1, minWidth: 130 }} />}
         <Btn title="Edit Invoice" variant="outline" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ flex: 1, minWidth: 130 }} />
       </View>
+
+      {followUpCard}
 
       {pdfMsg && (
         <View style={{ backgroundColor: T.red + '22', borderColor: T.red, borderWidth: 1, borderRadius: 12, padding: 12, marginTop: 12 }}>
