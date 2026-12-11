@@ -11,6 +11,8 @@ export interface Settings {
   terms: string;
   theme: 'light' | 'dark';
   notificationsEnabled?: boolean;
+  securityPinEnabled?: boolean;
+  secretKeyEnabled?: boolean;
 }
 
 export interface Customer {
@@ -85,6 +87,15 @@ export interface AppData {
   customers: Customer[];
   products: Product[];
   invoices: Invoice[];
+  security?: {
+    pinEnabled: boolean;
+    pinHash: string;
+    biometricEnabled: boolean;
+    secretKeyEnabled: boolean;
+    secretKeyHash: string;
+    failedAttempts: number;
+    lockoutUntil: number;
+  };
 }
 
 export interface ThemeColors {

@@ -143,7 +143,10 @@ export async function checkAppLock(): Promise<{ locked: boolean; reason?: string
 
 export async function unlockWithBiometric(): Promise<boolean> {
   try {
-    const { LocalAuthentication } = await import('expo-local-authentication');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const LocalAuthentication = require('expo-local-authentication');
+    if (!LocalAuthentication) return false;
+    
     const hasHardware = await LocalAuthentication.hasHardwareAsync();
     const isEnrolled = await LocalAuthentication.isEnrolledAsync();
     

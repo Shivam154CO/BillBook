@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, ScrollView, Alert, Image, TouchableOpacity } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
@@ -23,6 +23,33 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
   const [form, setForm] = useState<SettingsType>({ ...s });
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [secretKeyEnabled, setSecretKeyEnabled] = useState(false);
+
+  useEffect(() => {
+    checkBiometricAvailability();
+    checkSecretKeyEnabled();
+  }, []);
+
+  const checkBiometricAvailability = async () => {
+    try {
+      const { isBiometricEnabled } = await import('./security');
+      const enabled = await isBiometricEnabled();
+      setBiometricAvailable(enabled);
+    } catch {
+      setBiometricAvailable(false);
+    }
+  };
+
+  const checkSecretKeyEnabled = async () => {
+    try {
+      const { isSecretKeyEnabled } = await import('./security');
+      const enabled = await isSecretKeyEnabled();
+      setSecretKeyEnabled(enabled);
+    } catch {
+      setSecretKeyEnabled(false);
+    }
+  };
 
   const set = (k: keyof SettingsType, v: string | number) => setForm((f) => ({ ...f, [k]: v }));
   const dirty = JSON.stringify(form) !== JSON.stringify(s);
@@ -106,15 +133,16 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
   const changePin = async () => {
     Alert.prompt('Change PIN', 'Enter current PIN', [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Verify',
-        onPress: async (currentPin) => {
-          const { verifyPin } = await import('./security');
-          const valid = await verifyPin(currentPin);
-          if (!valid) {
-            Alert.alert('Incorrect', 'Current PIN is incorrect');
-            return;
-          }
+          {
+            text: 'Verify',
+            onPress: async (currentPin) => {
+              if (!currentPin) return;
+              const { verifyPin } = await import('./security');
+              const valid = await verifyPin(currentPin);
+              if (!valid) {
+                Alert.alert('Incorrect', 'Current PIN is incorrect');
+                return;
+              }
           Alert.prompt('New PIN', 'Enter new 4-6 digit PIN', [
             { text: 'Cancel', style: 'cancel' },
             {
@@ -197,6 +225,7 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
       {
         text: 'Verify',
         onPress: async (currentSecret) => {
+          if (!currentSecret) return;
           const { verifySecretKey } = await import('./security');
           const valid = await verifySecretKey(currentSecret);
           if (!valid) {
@@ -358,7 +387,7 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
               <Btn title="Change PIN" variant="outline" T={T} onPress={changePin} style={{ flex: 1, minWidth: 140 }} />
               <Btn title="Disable PIN" variant="danger" T={T} onPress={confirmDisablePin} style={{ flex: 1, minWidth: 140 }} />
             </View>
-            {(await isBiometricEnabled()) && (
+            {biometricAvailable && (
               <Row label="Fingerprint/Face ID" value="Available" T={T} color={T.accent} />
             )}
           </>
@@ -368,14 +397,18 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
             <Btn title="Set PIN" T={T} onPress={setNewPin} style={{ marginTop: 8 }} />
           </>
         )}
-        {(await isSecretKeyEnabled()) ? (
+        {secretKeyEnabled ? (
           <>
-            <Row label="Secret Key" value="Enabled" T={T} bold color={T.amber} style={{ marginTop: 12 }} />
+            <View style={{ marginTop: 12 }}>
+              <Row label="Secret Key" value="Enabled" T={T} bold color={T.amber} />
+            </View>
             <Btn title="Change Secret Key" variant="outline" T={T} onPress={changeSecretKey} style={{ marginTop: 8 }} />
           </>
         ) : (
           <>
-            <Row label="Secret Key" value="Disabled" T={T} color={T.muted} style={{ marginTop: 12 }} />
+            <View style={{ marginTop: 12 }}>
+              <Row label="Secret Key" value="Disabled" T={T} color={T.muted} />
+            </View>
             <Btn title="Set Secret Key" variant="outline" T={T} onPress={setNewSecretKey} style={{ marginTop: 8 }} />
           </>
         )}

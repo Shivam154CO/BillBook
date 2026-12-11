@@ -17,17 +17,24 @@ export function PinEntryScreen({ T, onUnlock, mode = 'pin' }: PinEntryProps) {
   const [showSecret, setShowSecret] = useState(false);
   const [secretInput, setSecretInput] = useState('');
   const [useBiometric, setUseBiometric] = useState(false);
+  const [secretKeyEnabled, setSecretKeyEnabled] = useState(false);
 
   useEffect(() => {
     checkBiometricAvailability();
     checkLockout();
+    checkSecretKeyEnabled();
     if (mode === 'secret') setShowSecret(true);
   }, [mode]);
 
   const checkBiometricAvailability = async () => {
     if (await isPinEnabled()) {
       try {
-        const { LocalAuthentication } = await import('expo-local-authentication');
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const LocalAuthentication = require('expo-local-authentication');
+        if (!LocalAuthentication) {
+          setUseBiometric(false);
+          return;
+        }
         const hasHardware = await LocalAuthentication.hasHardwareAsync();
         const isEnrolled = await LocalAuthentication.isEnrolledAsync();
         setUseBiometric(hasHardware && isEnrolled);
@@ -40,6 +47,11 @@ export function PinEntryScreen({ T, onUnlock, mode = 'pin' }: PinEntryProps) {
   const checkLockout = async () => {
     const { isLocked, remainingMs } = await getLockoutInfo();
     if (isLocked) setLockoutMs(remainingMs);
+  };
+
+  const checkSecretKeyEnabled = async () => {
+    const enabled = await isSecretKeyEnabled();
+    setSecretKeyEnabled(enabled);
   };
 
   const handleNumber = (num: string) => {
@@ -147,9 +159,11 @@ export function PinEntryScreen({ T, onUnlock, mode = 'pin' }: PinEntryProps) {
               <Text style={{ color: T.text, fontSize: 24, fontWeight: '700' }}>{n}</Text>
             </TouchableOpacity>
           ))}
-          <TouchableOpacity onPress={handleBiometric} activeOpacity={0.8} style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: T.accent + '26', borderColor: T.accent, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="fingerprint" size={28} color={T.accent} />
-          </TouchableOpacity>
+          {useBiometric && (
+            <TouchableOpacity onPress={handleBiometric} activeOpacity={0.8} style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: T.accent + '26', borderColor: T.accent, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons name="finger-print" size={28} color={T.accent} />
+            </TouchableOpacity>
+          )}
           <TouchableOpacity onPress={() => handleNumber('0')} activeOpacity={0.8} style={{ width: 70, height: 70, borderRadius: 35, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
             <Text style={{ color: T.text, fontSize: 24, fontWeight: '700' }}>0</Text>
           </TouchableOpacity>
@@ -163,7 +177,7 @@ export function PinEntryScreen({ T, onUnlock, mode = 'pin' }: PinEntryProps) {
         <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '700' }}>Unlock</Text>
       </TouchableOpacity>
 
-      {!showSecret && (await isSecretKeyEnabled()) && (
+      {!showSecret && secretKeyEnabled && (
         <TouchableOpacity onPress={toggleMode} activeOpacity={0.8} style={{ alignItems: 'center' }}>
           <Text style={{ color: T.muted, fontSize: 13 }}>Use secret key instead</Text>
         </TouchableOpacity>
