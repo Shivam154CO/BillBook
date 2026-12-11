@@ -3,7 +3,10 @@ import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, StatusBar,
 import { Ionicons } from '@expo/vector-icons';
 import { loadData, saveData, emptyData, followUpAttentionCount, getFollowUpItems } from './src/store';
 import { buildReminders, scheduleFollowUpReminders } from './src/notifications';
+import { registerBillBookWidgets, refreshBillBookWidgets } from './src/widgetSetup';
 import { getTheme } from './src/ui';
+import { checkAppLock, isPinEnabled } from './src/security';
+import { PinEntryScreen } from './src/PinEntry';
 import Dashboard from './src/Dashboard';
 import InvoiceList from './src/InvoiceList';
 import InvoiceForm from './src/InvoiceForm';
@@ -36,6 +39,7 @@ const TAB_FOR_SCREEN: Record<string, string> = {
 export default function App() {
   const [data, setData] = useState<AppData>(emptyData());
   const [loaded, setLoaded] = useState(false);
+  const [appLocked, setAppLocked] = useState(true);
   const [screen, setScreen] = useState<NavScreen>({ name: 'home' });
   const dataRef = useRef<AppData>(data);
   dataRef.current = data;
@@ -46,12 +50,22 @@ export default function App() {
       const d = await loadData();
       setData(d);
       setLoaded(true);
+      // Register all home-screen widgets
+      registerBillBookWidgets();
       // Re-schedule device follow-up reminders on launch when enabled.
       if (d.settings?.notificationsEnabled) {
         scheduleFollowUpReminders(buildReminders(getFollowUpItems(d.invoices))).catch(() => {});
       }
+      refreshBillBookWidgets(d).catch(() => {});
+      // Check if app should be locked
+      const { locked } = await checkAppLock();
+      setAppLocked(locked);
     })();
   }, []);
+
+  const handleUnlock = () => {
+    setAppLocked(false);
+  };
 
   const screenKey = `${screen.name}-${screen.invoiceId || ''}-${screen.customerId || ''}-${screen.workCustomerId || ''}-${screen.focusFrom || ''}`;
   useEffect(() => {
@@ -64,6 +78,7 @@ export default function App() {
       const draft = JSON.parse(JSON.stringify(prev));
       mutator(draft);
       saveData(draft).catch(() => {});
+      refreshBillBookWidgets(draft).catch(() => {});
       return draft;
     });
   };
@@ -88,6 +103,12 @@ export default function App() {
     );
   }
 
+  if (appLocked) {
+    return (
+      <PinEntryScreen T={T} onUnlock={handleUnlock} />
+    );
+  }
+
   const common = { data, updateData, T, go };
 
   let body: React.ReactNode = null;
@@ -96,7 +117,7 @@ export default function App() {
     case 'invoiceForm': body = <InvoiceForm {...common} invoiceId={screen.invoiceId as string | undefined} />; break;
     case 'invoiceView': body = <InvoiceView {...common} invoiceId={screen.invoiceId as string} openPay={screen.openPay} openFollow={screen.openFollow} />; break;
     case 'customers': body = <CustomerList {...common} />; break;
-    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} workCustomerId={screen.workCustomerId as string | undefined} />; break;
+    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} workCustomerId={screen.workCustomerId as string | undefined} prefillService={screen.prefillService} />; break;
     case 'customerDetail': body = <CustomerDetail {...common} customerId={screen.customerId as string} />; break;
     case 'products': body = <ProductList {...common} />; break;
     case 'productForm': body = <ProductForm {...common} productId={screen.productId as string | undefined} />; break;
@@ -123,8 +144,8 @@ export default function App() {
             const active = activeTab === t.id;
             const showBadge = !!t.badge && followBadge > 0;
             return (
-              <TouchableOpacity key={t.id} onPress={() => go(t.id, {})} style={styles.tab} activeOpacity={0.75}>
-                <View style={[styles.iconPill, active && { backgroundColor: T.accent + '26' }]}>
+              <TouchableOpacity key={t.id} onPress={() => go(t.id, {})} style={styles.tab} activeOpacity={0.7}>
+                <View style={[styles.iconPill, active && styles.iconPillActive]}>
                   <View>
                     <Ionicons name={active ? t.iconActive : t.icon} size={21} color={active ? T.accent : T.muted} />
                     {showBadge && (
@@ -160,7 +181,8 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
   },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  iconPill: { borderRadius: 16, paddingHorizontal: 13, paddingVertical: 4, alignItems: 'center', justifyContent: 'center' },
+  iconPill: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 6, alignItems: 'center', justifyContent: 'center' },
+  iconPillActive: { backgroundColor: 'rgba(3, 105, 161, 0.15)' },
   badge: {
     position: 'absolute',
     top: -5,

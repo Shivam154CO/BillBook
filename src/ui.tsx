@@ -54,6 +54,8 @@ export function Btn({ title, onPress, T, variant = 'primary', style, disabled }:
   const v = variant;
   const bg = v === 'primary' ? T.accent : v === 'blue' ? T.accent2 : v === 'danger' ? T.red : 'transparent';
   const fg = v === 'outline' || v === 'ghost' ? T.text : v === 'primary' ? T.onAccent : '#FFFFFF';
+  const borderColor = v === 'outline' ? T.border : v === 'ghost' ? 'transparent' : bg;
+  const borderWidth = v === 'ghost' ? 0 : 1;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -61,7 +63,7 @@ export function Btn({ title, onPress, T, variant = 'primary', style, disabled }:
       activeOpacity={0.8}
       style={[
         styles.btn,
-        { backgroundColor: bg, borderColor: v === 'outline' ? T.border : bg, opacity: disabled ? 0.5 : 1 },
+        { backgroundColor: bg, borderColor, borderWidth, opacity: disabled ? 0.5 : 1 },
         style,
       ]}
     >
@@ -141,6 +143,57 @@ export function Chips({ options, selected, onSelect, T }: ChipsProps) {
           </TouchableOpacity>
         );
       })}
+    </View>
+  );
+}
+
+export interface ServiceSuggestProps {
+  value: string;
+  onChangeText: (text: string) => void;
+  services: string[];
+  T: ThemeColors;
+  placeholder?: string;
+  hint?: string;
+}
+
+/**
+ * Service name/type field with live suggestions: while typing it filters saved
+ * and previously used services; with an empty field it shows recent services.
+ */
+export function ServiceSuggest({ value, onChangeText, services, T, placeholder, hint }: ServiceSuggestProps) {
+  const typed = value.trim().toLowerCase();
+  const suggestions = services
+    .filter((s) => s.trim().toLowerCase() !== typed)
+    .filter((s) => !typed || s.toLowerCase().includes(typed))
+    .slice(0, 8);
+  return (
+    <View>
+      <Field
+        label="Service Type *"
+        value={value}
+        onChangeText={onChangeText}
+        T={T}
+        hint={hint || (services.length > 0 ? 'Start typing to get suggestions of your services.' : 'Type a service — it will be remembered and suggested next time.')}
+      />
+      {suggestions.length > 0 && (
+        <View style={{ marginBottom: 12 }}>
+          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '600', marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 }}>
+            {typed ? 'Matching services — tap to use' : 'Your services — tap to use'}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+            {suggestions.map((s) => (
+              <TouchableOpacity
+                key={s}
+                onPress={() => onChangeText(s)}
+                activeOpacity={0.8}
+                style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 7 }}
+              >
+                <Text style={{ color: T.text, fontSize: 13, fontWeight: '600' }}>{s}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -239,17 +292,18 @@ export interface ScreenHeaderProps {
   subtitle?: string;
   T: ThemeColors;
   onBack?: () => void;
+  showBack?: boolean;
 }
 
-export function ScreenHeader({ title, subtitle, T, onBack }: ScreenHeaderProps) {
+export function ScreenHeader({ title, subtitle, T, onBack, showBack = true }: ScreenHeaderProps) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
-      {onBack && (
+      {onBack && showBack && (
         <TouchableOpacity onPress={onBack} style={[styles.backBtn, { backgroundColor: T.card, borderColor: T.border }]}>
-          <Text style={{ color: T.text, fontSize: 16, fontWeight: '700' }}>\u2039</Text>
+          <Text style={{ color: T.text, fontSize: 20, fontWeight: '700', lineHeight: 24 }}>⟵</Text>
         </TouchableOpacity>
       )}
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, marginLeft: onBack && showBack ? 8 : 0 }}>
         <Text style={{ color: T.text, fontSize: 22, fontWeight: '800' }}>{title}</Text>
         {subtitle && <Text style={{ color: T.muted, fontSize: 13, marginTop: 1 }}>{subtitle}</Text>}
       </View>
@@ -277,12 +331,12 @@ export function Row({ label, value, T, bold, color }: RowProps) {
 export { inr } from './store';
 
 const styles = StyleSheet.create({
-  btn: { borderWidth: 1, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontSize: 14, fontWeight: '700' },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, fontSize: 15 },
-  chip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 13, paddingVertical: 7 },
-  badge: { borderWidth: 1, borderRadius: 16, paddingHorizontal: 9, paddingVertical: 3, alignSelf: 'flex-start' },
-  card: { borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 },
+  btn: { borderWidth: 1, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  btnText: { fontSize: 13, fontWeight: '700' },
+  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
+  chip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 11, paddingVertical: 6 },
+  badge: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' },
+  card: { borderWidth: 1, borderRadius: 14, padding: 12, marginBottom: 10 },
   dot: { width: 8, height: 8, borderRadius: 4, marginBottom: 8 },
-  backBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  backBtn: { width: 34, height: 34, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginRight: 10 },
 });

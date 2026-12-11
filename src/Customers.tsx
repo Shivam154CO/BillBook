@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput } from 'react-native';
-import { customerTotals, calcInvoice, fmtDate, inr, uid, num, todayISO, nextInvoiceNumber, pastServiceTypes, serviceNameOf, isFutureWork, upsertCustomer, normalizeMobile } from './store';
-import { Btn, Field, Chips, ScreenHeader, Empty, Row, StatusBadge, ThemeColors } from './ui';
+import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput, Linking } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import * as Contacts from 'expo-contacts';
+import { customerTotals, calcInvoice, calcItem, fmtDate, inr, uid, num, todayISO, nextInvoiceNumber, pastServiceTypes, serviceNameOf, isFutureWork, upsertCustomer, normalizeMobile, rememberService, round2 } from './store';
+import { Btn, Field, ScreenHeader, Empty, Row, StatusBadge, ServiceSuggest, ThemeColors } from './ui';
 import { AppData, Customer, ScreenName } from './types';
 
 interface CustomerListProps {
@@ -45,7 +47,7 @@ export function CustomerList({ data, updateData, T, go }: CustomerListProps) {
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
         <Text style={{ color: T.text, fontSize: 24, fontWeight: '800' }}>Customers</Text>
-        <Text style={{ color: T.muted, marginBottom: 12 }}>{data.customers.length} saved customer(s) \u2022 adding a customer also creates their invoice</Text>
+        <Text style={{ color: T.muted, marginBottom: 12 }}>{data.customers.length} Saved Customers</Text>
         <TextInput
           value={q}
           onChangeText={setQ}
@@ -65,27 +67,35 @@ export function CustomerList({ data, updateData, T, go }: CustomerListProps) {
             const future = mine.filter(isFutureWork).sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
             const lastService = [...mine].sort((a, b) => String(b.date).localeCompare(String(a.date))).map(serviceNameOf).find(Boolean);
             return (
-              <View key={c.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
+              <View key={c.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 }}>
                 <TouchableOpacity onPress={() => go('customerDetail', { customerId: c.id })} activeOpacity={0.8}>
-                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 16 }}>{c.name}</Text>
-                  <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>
-                    {[c.mobile, future ? `Future work: ${serviceNameOf(future)}` : lastService ? `Service: ${lastService}` : ''].filter(Boolean).join('  \u2022  ') || 'No contact details'}
+                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 15 }}>{c.name}</Text>
+                  <Text style={{ color: T.muted, fontSize: 11, marginTop: 1 }}>
+                    {[c.mobile, future ? `Future work: ${serviceNameOf(future)}` : lastService ? `Service: ${lastService}` : ''].filter(Boolean).join('  •  ') || 'No contact details'}
                   </Text>
-                  <View style={{ flexDirection: 'row', gap: 16, marginTop: 8, flexWrap: 'wrap' }}>
-                    <Text style={{ color: T.muted, fontSize: 12 }}>
+                  <View style={{ flexDirection: 'row', gap: 12, marginTop: 6, flexWrap: 'wrap' }}>
+                    <Text style={{ color: T.muted, fontSize: 11 }}>
                       Purchases <Text style={{ color: T.text, fontWeight: '700' }}>{inr(t.purchases)}</Text>
                     </Text>
-                    <Text style={{ color: T.muted, fontSize: 12 }}>
+                    <Text style={{ color: T.muted, fontSize: 11 }}>
                       Outstanding <Text style={{ color: t.outstanding > 0 ? T.amber : T.green, fontWeight: '700' }}>{inr(t.outstanding)}</Text>
                     </Text>
-                    <Text style={{ color: T.muted, fontSize: 12 }}>{t.count} invoice(s)</Text>
+                    <Text style={{ color: T.muted, fontSize: 11 }}>{t.count} invoice(s)</Text>
                   </View>
                 </TouchableOpacity>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                  <Btn title="View" T={T} variant="blue" onPress={() => go('customerDetail', { customerId: c.id })} style={{ flex: 1, minWidth: 70, paddingVertical: 8 }} />
-                  <Btn title="+ Work" T={T} onPress={() => go('customerForm', { workCustomerId: c.id })} style={{ flex: 1, minWidth: 70, paddingVertical: 8 }} />
-                  <Btn title="Edit" T={T} variant="outline" onPress={() => go('customerForm', { customerId: c.id })} style={{ flex: 1, minWidth: 70, paddingVertical: 8 }} />
-                  <Btn title="Delete" T={T} variant="danger" onPress={() => del(c)} style={{ flex: 1, minWidth: 70, paddingVertical: 8 }} />
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+                  <TouchableOpacity onPress={() => go('customerDetail', { customerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }}>
+                    <Ionicons name="eye-outline" size={17} color={T.accent} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => go('customerForm', { workCustomerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 8, padding: 7 }}>
+                    <Ionicons name="wallet-outline" size={17} color={T.accent2} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => go('customerForm', { customerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }}>
+                    <Ionicons name="create-outline" size={17} color={T.text} />
+                  </TouchableOpacity>
+                  <TouchableOpacity onPress={() => del(c)} activeOpacity={0.8} style={{ backgroundColor: T.red + '26', borderRadius: 8, padding: 7 }}>
+                    <Ionicons name="trash-outline" size={17} color={T.red} />
+                  </TouchableOpacity>
                 </View>
               </View>
             );
@@ -106,22 +116,75 @@ interface CustomerFormProps {
   go: (name: ScreenName, params?: Record<string, unknown>) => void;
   customerId?: string;
   workCustomerId?: string;
+  prefillService?: string;
 }
 
-export function CustomerForm({ data, updateData, T, go, customerId, workCustomerId }: CustomerFormProps) {
+interface InvoiceItem {
+  id: string;
+  name: string;
+  qty: number;
+  price: number;
+  discount: number;
+  gst: number;
+}
+
+const roundAmt = (v: string | number) => Math.round(num(v) * 100) / 100;
+
+export function CustomerForm({ data, updateData, T, go, customerId, workCustomerId, prefillService }: CustomerFormProps) {
   const existing = customerId ? data.customers.find((c) => c.id === customerId) : null;
   const prefill = !existing && workCustomerId ? data.customers.find((c) => c.id === workCustomerId) : null;
   const [name, setName] = useState(existing?.name || prefill?.name || '');
   const [mobile, setMobile] = useState(existing?.mobile || prefill?.mobile || '');
-  const [service, setService] = useState('');
+  const [items, setItems] = useState<InvoiceItem[]>(() => {
+    if (prefill) {
+      // Fetch previous services for this customer
+      const prevInvoices = data.invoices
+        .filter((i) => i.customerId === prefill.id && !isFutureWork(i))
+        .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      
+      if (prevInvoices.length > 0) {
+        const latestInvoice = prevInvoices[0];
+        if (latestInvoice.items && latestInvoice.items.length > 0) {
+          return latestInvoice.items.map((it: any) => ({
+            id: uid(),
+            name: it.name || '',
+            qty: num(it.qty) || 1,
+            price: num(it.price) || 0,
+            discount: num(it.discount) || 0,
+            gst: num(it.gst) || 0,
+          }));
+        }
+        // Fallback to serviceType
+        return [{ id: uid(), name: latestInvoice.serviceType || '', qty: 1, price: 0, discount: 0, gst: 0 }];
+      }
+      return [{ id: uid(), name: prefillService || '', qty: 1, price: 0, discount: 0, gst: 0 }];
+    }
+    return [{ id: uid(), name: prefillService || '', qty: 1, price: 0, discount: 0, gst: 0 }];
+  });
   const [mode, setMode] = useState<'today' | 'future'>('today');
-  const [paid, setPaid] = useState('');
-  const [pending, setPending] = useState('');
   const [note, setNote] = useState('');
+  const [showAllServices, setShowAllServices] = useState(false);
   const [error, setError] = useState('');
 
   const services = useMemo(() => pastServiceTypes(data), [data]);
-  const total = num(paid) + num(pending);
+  
+  const itemTotals = useMemo(() => items.map((it) => calcItem(it)), [items]);
+  const grandTotal = useMemo(() => round2(itemTotals.reduce((s, t) => s + t.amount, 0)), [itemTotals]);
+  
+  // Previous payments summary for this customer
+  const prevPayments = useMemo(() => {
+    if (!prefill) return null;
+    const customerInvoices = data.invoices.filter((i) => i.customerId === prefill.id && !isFutureWork(i));
+    const allPayments = customerInvoices.flatMap((inv) => (inv.payments || []).map((p) => ({ ...p, invoiceId: inv.id, invoiceNumber: inv.number })));
+    return allPayments.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  }, [data.invoices, prefill]);
+
+  const totalPaid = useMemo(() => prevPayments?.reduce((s, p) => s + num(p.amount), 0) || 0, [prevPayments]);
+  const totalPending = useMemo(() => {
+    if (!prefill) return 0;
+    const customerInvoices = data.invoices.filter((i) => i.customerId === prefill.id && !isFutureWork(i));
+    return customerInvoices.reduce((s, inv) => s + calcInvoice(inv).pending, 0);
+  }, [data.invoices, prefill]);
 
   // If the typed mobile matches a saved customer, offer to fill their name.
   const mobileMatch = useMemo(() => {
@@ -160,29 +223,18 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
   const save = () => {
     setError('');
     if (!name.trim()) return setError('Customer name is required.');
-    if (!service.trim()) return setError('Service type is required (e.g. Haircut, Repair, Consultation).');
-    const paidAmt = roundAmt(paid);
-    const pendingAmt = roundAmt(pending);
+    if (items.some((it) => !it.name.trim())) return setError('All service names are required.');
+    if (items.some((it) => num(it.price) < 0 || num(it.qty) < 0)) return setError('Quantity and price cannot be negative.');
     const isFuture = mode === 'future';
-    if (!isFuture) {
-      if (num(paid) < 0 || num(pending) < 0) return setError('Paid and pending amounts cannot be negative.');
-      if (paidAmt + pendingAmt <= 0) return setError('Enter Paid Amount or Pending Amount \u2014 or choose Future Work if the work/money is later.');
-    }
-    const totalAmt = isFuture ? 0 : roundAmt(paidAmt + pendingAmt);
+    if (!isFuture && grandTotal <= 0) return setError('Enter at least one service with an amount.');
+    const totalAmt = isFuture ? 0 : grandTotal;
+
     let savedInvoiceId: string | null = null;
     updateData((d) => {
+      items.forEach((it) => rememberService(d, it.name));
       const cid = upsertCustomer(d, name, mobile);
       const cust = d.customers.find((c) => c.id === cid);
-      savedInvoiceId = uid();
-      let number = '';
-      if (!isFuture) {
-        const nxt = nextInvoiceNumber(d.invoices, d.settings);
-        number = nxt.number;
-        d.settings.nextSeq = nxt.seq + 1;
-      }
-      d.invoices.unshift({
-        id: savedInvoiceId,
-        number,
+      const payload = {
         customerId: cid,
         customerName: name.trim(),
         customerMobile: mobile.trim(),
@@ -191,33 +243,127 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
         business: { ...d.settings },
         date: todayISO(),
         dueDate: '',
-        items: [{ id: uid(), name: service.trim(), qty: 1, price: totalAmt, discount: 0, gst: 0 }],
+        items: items.map((it) => ({
+          id: it.id,
+          name: it.name.trim(),
+          qty: it.qty,
+          price: it.price,
+          discount: it.discount,
+          gst: it.gst,
+        })),
         notes: note.trim(),
         paymentMethod: 'Cash',
-        payments: !isFuture && paidAmt > 0
-          ? [{ id: uid(), date: todayISO(), amount: paidAmt, method: 'Cash', note: '' }]
-          : [],
+        payments: [],
         createdAt: new Date().toISOString(),
-        workType: isFuture ? 'future' : 'invoice',
-        serviceType: service.trim(),
+        workType: (isFuture ? 'future' : 'invoice') as 'future' | 'invoice',
+        serviceType: items.map((it) => it.name.trim()).join(', '),
+        workStatus: isFuture ? undefined : 'pending' as const,
+      };
+      const nxt = nextInvoiceNumber(d.invoices, d.settings);
+      if (!isFuture) {
+        d.settings.nextSeq = nxt.seq + 1;
+      }
+      savedInvoiceId = uid();
+      d.invoices.unshift({
+        id: savedInvoiceId,
+        number: isFuture ? '' : nxt.number,
+        ...payload,
       });
     });
     setTimeout(() => { if (savedInvoiceId) go('invoiceView', { invoiceId: savedInvoiceId }); }, 60);
   };
 
-  const roundAmt = (v: string | number) => Math.round(num(v) * 100) / 100;
+  const addItem = () => {
+    setItems((prev) => [...prev, { id: uid(), name: '', qty: 1, price: 0, discount: 0, gst: 0 }]);
+  };
+
+  const pickContact = async () => {
+    const { status } = await Contacts.requestPermissionsAsync();
+    if (status !== 'granted') return Alert.alert('Permission needed', 'Allow contacts access to pick a phone number.');
+    const data = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
+    if (data.data.length === 0) return Alert.alert('No contacts', 'No contacts found on this device.');
+    
+    // Filter contacts with phone numbers and sort by name
+    const contactsWithPhone = data.data
+      .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0)
+      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    
+    if (contactsWithPhone.length === 0) return Alert.alert('No phone numbers', 'No contacts with phone numbers found.');
+    
+    Alert.alert('Select Contact', 'Choose a contact to fill name and mobile', [
+      { text: 'Cancel', style: 'cancel' },
+      ...contactsWithPhone.slice(0, 20).map((c) => ({
+        text: `${c.name || 'Unknown'} — ${c.phoneNumbers?.[0]?.number || ''}`,
+        onPress: () => {
+          if (c.phoneNumbers?.[0]?.number) {
+            setMobile(c.phoneNumbers[0].number);
+            if (c.name) setName(c.name);
+          }
+        },
+      })),
+    ]);
+  };
+
+  const copyPreviousServices = () => {
+    if (!prefill) return;
+    const prevInvoices = data.invoices
+      .filter((i) => i.customerId === prefill.id && !isFutureWork(i))
+      .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    
+    if (prevInvoices.length === 0) return Alert.alert('No previous services', 'This customer has no previous invoices to copy from.');
+    
+    const latestInvoice = prevInvoices[0];
+    if (!latestInvoice.items || latestInvoice.items.length === 0) {
+      return Alert.alert('No services', 'The latest invoice has no service items to copy.');
+    }
+    
+    const copiedItems = latestInvoice.items.map((it: any) => ({
+      id: uid(),
+      name: it.name || '',
+      qty: num(it.qty) || 1,
+      price: num(it.price) || 0,
+      discount: num(it.discount) || 0,
+      gst: num(it.gst) || 0,
+    }));
+    setItems(copiedItems);
+  };
+
+  const removeItem = (index: number) => {
+    if (items.length <= 1) return;
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const updateItem = (index: number, field: keyof InvoiceItem, value: string | number) => {
+    setItems((prev) => {
+      const next = [...prev];
+      next[index] = { ...next[index], [field]: field === 'name' ? String(value) : num(value) };
+      return next;
+    });
+  };
+
+  const isAddingWorkForExisting = !!prefill;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
       <ScreenHeader
-        title={prefill ? `Add Work \u2014 ${prefill.name}` : 'Add Customer'}
-        subtitle={prefill ? 'Creates a new invoice for this customer right away.' : 'Saving creates the invoice directly \u2014 no separate invoice step.'}
+        title={isAddingWorkForExisting ? `Add Work — ${prefill?.name}` : 'Add Customer'}
+        subtitle={isAddingWorkForExisting ? 'Creates a new invoice for this customer. Previous services loaded below.' : 'Saving creates the invoice directly — no separate invoice step.'}
         T={T}
         onBack={() => go('customers', {})}
       />
       {error && (
         <View style={{ backgroundColor: T.red + '22', borderColor: T.red, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
           <Text style={{ color: T.red, fontWeight: '700' }}>{error}</Text>
+        </View>
+      )}
+
+      {isAddingWorkForExisting && prevPayments && prevPayments.length > 0 && (
+        <View style={{ backgroundColor: T.green + '22', borderColor: T.green, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+          <Text style={{ color: T.green, fontWeight: '700', marginBottom: 4 }}>Previous Payments for {prefill.name}</Text>
+          <Text style={{ color: T.text, fontSize: 13 }}>Total Received: <Text style={{ fontWeight: '800' }}>{inr(totalPaid)}</Text> • Outstanding: <Text style={{ fontWeight: '800', color: totalPending > 0 ? T.amber : T.green }}>{inr(totalPending)}</Text></Text>
+          <Text style={{ color: T.muted, fontSize: 11, marginTop: 4 }}>
+            Last payment: {prevPayments[0] ? `${inr(prevPayments[0].amount)} on ${fmtDate(prevPayments[0].date)} (${prevPayments[0].invoiceNumber})` : 'None'}
+          </Text>
         </View>
       )}
 
@@ -230,38 +376,108 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
         <Field label="Customer Name *" value={name} onChangeText={setName} T={T}  />
-        <Field label="Mobile Number" value={mobile} onChangeText={setMobile} T={T} keyboardType="phone-pad" />
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Field label="Mobile Number" value={mobile} onChangeText={setMobile} T={T} keyboardType="phone-pad" />
+          </View>
+          <TouchableOpacity onPress={pickContact} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 8, justifyContent: 'center' }} accessible accessibilityLabel="Pick Contact">
+            <Ionicons name="person-circle-outline" size={18} color={T.accent} />
+          </TouchableOpacity>
+        </View>
         {mobileMatch && (
           <TouchableOpacity
-            onPress={() => { setName(mobileMatch.name); }}
+            onPress={() => { setName(mobileMatch.name); setMobile(mobileMatch.mobile); }}
             style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 12 }}
           >
-            <Text style={{ color: T.text, fontSize: 13 }}>Existing customer: <Text style={{ fontWeight: '700' }}>{mobileMatch.name}</Text> \u2014 tap to use</Text>
+            <Text style={{ color: T.text, fontSize: 13 }}>Existing customer: <Text style={{ fontWeight: '700' }}>{mobileMatch.name}</Text> — tap to use</Text>
           </TouchableOpacity>
-        )}
-        <Field label="Service Type *" value={service} onChangeText={setService} T={T} />
-        {services.length > 0 && (
-          <>
-            <Text style={{ color: T.muted, fontSize: 11, fontWeight: '600', marginBottom: 5 }}>PREVIOUS SERVICES \u2014 TAP TO USE</Text>
-            <Chips options={services.slice(0, 16)} selected={service} onSelect={(v) => setService(String(v))} T={T} />
-          </>
         )}
       </View>
 
-      {mode === 'today' && (
-        <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
-          <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1, minWidth: 140 }}>
-              <Field label="Paid Amount (₹)" value={paid} onChangeText={setPaid} T={T} keyboardType="decimal-pad" placeholder="0" />
-            </View>
-            <View style={{ flex: 1, minWidth: 140 }}>
-              <Field label="Pending Amount (₹)" value={pending} onChangeText={setPending} T={T} keyboardType="decimal-pad" placeholder="0" />
-            </View>
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <Text style={{ color: T.text, fontWeight: '800' }}>Services</Text>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {isAddingWorkForExisting && (
+              <TouchableOpacity onPress={copyPreviousServices} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Ionicons name="copy-outline" size={16} color={T.accent2} />
+                <Text style={{ color: T.accent2, fontSize: 12, fontWeight: '700' }}>Copy Previous</Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity onPress={addItem} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Ionicons name="add" size={16} color={T.accent} />
+              <Text style={{ color: T.accent, fontSize: 12, fontWeight: '700' }}>Add Service</Text>
+            </TouchableOpacity>
           </View>
-          <Row label="Invoice Total (Paid + Pending)" value={inr(total)} T={T} bold color={T.accent} />
-          <Text style={{ color: T.muted, fontSize: 12 }}></Text>
         </View>
-      )}
+        
+        {(() => {
+          const visibleItems = showAllServices ? items : items.slice(0, 3);
+          const hasMore = items.length > 3 && !showAllServices;
+          return (
+            <>
+              {visibleItems.map((item, index) => (
+                <View key={item.id} style={{ marginBottom: index < visibleItems.length - 1 ? 12 : 0, borderBottomWidth: index < visibleItems.length - 1 ? 1 : 0, borderBottomColor: T.border, paddingBottom: index < visibleItems.length - 1 ? 12 : 0 }}>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                    <View style={{ flex: 1, minWidth: 160 }}>
+                      <ServiceSuggest
+                        value={item.name}
+                        onChangeText={(v) => updateItem(index, 'name', v)}
+                        services={services}
+                        T={T}
+                        placeholder={`Service ${index + 1}`}
+                      />
+                    </View>
+                    <View style={{ width: 70 }}>
+                      <Field label="Qty" value={item.qty} onChangeText={(v) => updateItem(index, 'qty', v)} T={T} keyboardType="numeric" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Field label="Price (₹)" value={item.price} onChangeText={(v) => updateItem(index, 'price', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Field label="Discount %" value={item.discount} onChangeText={(v) => updateItem(index, 'discount', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 100 }}>
+                      <Field label="GST %" value={item.gst} onChangeText={(v) => updateItem(index, 'gst', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
+                    <Text style={{ color: T.accent, fontSize: 13, fontWeight: '700' }}>
+                      Line Total: {inr(calcItem(item).amount)}
+                    </Text>
+                    {items.length > 1 && (
+                      <TouchableOpacity onPress={() => removeItem(index)} activeOpacity={0.8} style={{ backgroundColor: T.red + '26', borderRadius: 8, padding: 6 }}>
+                        <Ionicons name="trash-outline" size={16} color={T.red} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ))}
+              {hasMore && (
+                <TouchableOpacity onPress={() => setShowAllServices(true)} activeOpacity={0.8} style={{ marginTop: 8, paddingVertical: 8, alignItems: 'center' }}>
+                  <Text style={{ color: T.accent, fontSize: 13, fontWeight: '700', textDecorationLine: 'underline' }}>
+                    View All Services ({items.length})
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {showAllServices && items.length > 3 && (
+                <TouchableOpacity onPress={() => setShowAllServices(false)} activeOpacity={0.8} style={{ marginTop: 8, paddingVertical: 8, alignItems: 'center' }}>
+                  <Text style={{ color: T.muted, fontSize: 13, textDecorationLine: 'underline' }}>
+                    Show Less
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </>
+          );
+        })()}
+
+        <Row label="Invoice Total" value={inr(grandTotal)} T={T} bold color={T.accent} />
+        {mode === 'future' && grandTotal <= 0 && (
+          <Text style={{ color: T.muted, fontSize: 12 }}>Leave all amounts at 0 to save as Future Work.</Text>
+        )}
+      </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
         <Field label="Note (optional)" value={note} onChangeText={setNote} T={T} multiline />
@@ -273,76 +489,207 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
   );
 }
 
-export function CustomerDetail({ data, T, go, customerId }: { data: AppData; T: ThemeColors; go: (name: ScreenName, params?: Record<string, unknown>) => void; customerId: string }) {
+export function CustomerDetail({ data, updateData, T, go, customerId }: { data: AppData; updateData: (mutator: (draft: AppData) => void) => void; T: ThemeColors; go: (name: ScreenName, params?: Record<string, unknown>) => void; customerId: string }) {
   const c = data.customers.find((x) => x.id === customerId);
   if (!c) return <View style={{ padding: 16 }}><ScreenHeader title="Customer not found" T={T} onBack={() => go('customers', {})} /></View>;
   const t = customerTotals(data.invoices, c.id);
-  const invs = data.invoices.filter((i) => i.customerId === c.id && !isFutureWork(i)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const futures = data.invoices.filter((i) => i.customerId === c.id && isFutureWork(i)).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const mine = data.invoices.filter((i) => i.customerId === c.id);
+  const byDateDesc = (a: (typeof mine)[number], b: (typeof mine)[number]) =>
+    String(b.date).localeCompare(String(a.date)) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+  const invs = mine.filter((i) => !isFutureWork(i)).sort(byDateDesc);
+  const futures = mine.filter((i) => isFutureWork(i)).sort(byDateDesc);
+  const allRecords = [...mine].sort(byDateDesc);
+  const totalPaid = mine.reduce((s, inv) => s + (inv.payments || []).reduce((a, p) => a + num(p.amount), 0), 0);
+  const paymentsFlat = mine
+    .flatMap((inv) => (inv.payments || []).map((payment) => ({ payment, invoice: inv })))
+    .sort((a, b) => String(b.payment.date).localeCompare(String(a.payment.date)));
+  const servicesUsed = [...new Set(mine.map(serviceNameOf).filter(Boolean))];
+  const markPaid = (invId: string, pending: number) => {
+    if (pending <= 0) return;
+    updateData((d) => {
+      const x = d.invoices.find((i) => i.id === invId);
+      if (!x) return;
+      x.payments = x.payments || [];
+      x.payments.push({ id: uid(), date: todayISO(), amount: pending, method: 'Cash', note: '' });
+      x.nextFollowUp = '';
+    });
+  };
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
       <ScreenHeader title={c.name} subtitle={c.mobile || undefined} T={T} onBack={() => go('customers', {})} />
-      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
-        <View style={{ flex: 1, minWidth: 140, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
+      <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
+        <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
           <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>TOTAL PURCHASES</Text>
-          <Text style={{ color: T.text, fontSize: 18, fontWeight: '800', marginTop: 4 }}>{inr(t.purchases)}</Text>
+          <Text style={{ color: T.text, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(t.purchases)}</Text>
         </View>
-        <View style={{ flex: 1, minWidth: 140, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
+        <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
+          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>PAID</Text>
+          <Text style={{ color: T.green, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(totalPaid)}</Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
           <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>OUTSTANDING</Text>
-          <Text style={{ color: t.outstanding > 0 ? T.amber : T.green, fontSize: 18, fontWeight: '800', marginTop: 4 }}>{inr(t.outstanding)}</Text>
+          <Text style={{ color: t.outstanding > 0 ? T.amber : T.green, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(t.outstanding)}</Text>
         </View>
       </View>
-      <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-        <Btn title="+ Add Work / Invoice" T={T} onPress={() => go('customerForm', { workCustomerId: c.id })} style={{ flex: 1, minWidth: 150 }} />
-        <Btn title="Edit Customer" variant="outline" T={T} onPress={() => go('customerForm', { customerId: c.id })} style={{ flex: 1, minWidth: 150 }} />
+      {servicesUsed.length > 0 && (
+        <Text style={{ color: T.muted, fontSize: 12, marginBottom: 12 }}>
+          Services taken: <Text style={{ color: T.text, fontWeight: '700' }}>{servicesUsed.join(' • ')}</Text>
+        </Text>
+      )}
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginBottom: 16 }}>
+        <TouchableOpacity onPress={() => go('customerForm', { workCustomerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 10, padding: 10 }} accessible accessibilityLabel="Add Work or Invoice">
+          <Ionicons name="wallet-outline" size={20} color={T.accent} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => go('followups', {})} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 10, padding: 10 }} accessible accessibilityLabel="View Follow-ups">
+          <Ionicons name="notifications-outline" size={20} color={T.accent2} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => go('customerForm', { customerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 10, padding: 10 }} accessible accessibilityLabel="Edit Customer">
+          <Ionicons name="create-outline" size={20} color={T.text} />
+        </TouchableOpacity>
       </View>
 
       {futures.length > 0 && (
         <View style={{ marginTop: 18 }}>
           <ScreenHeader title="Future Work" T={T} />
           {futures.map((inv) => (
-            <View key={inv.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
+            <View key={inv.id} style={{ backgroundColor: T.card, borderColor: T.amber, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: T.text, fontWeight: '700' }}>{serviceNameOf(inv) || 'Future work'}</Text>
-                  <Text style={{ color: T.muted, fontSize: 12, marginTop: 2 }}>
-                    Saved {fmtDate(inv.date)}{inv.notes ? ` \u2022 ${inv.notes}` : ''}
+                <View style={{ flex: 1, paddingRight: 10 }}>
+                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 14 }}>{serviceNameOf(inv) || 'Future work'}</Text>
+                  <Text style={{ color: T.muted, fontSize: 11, marginTop: 2 }}>
+                    Saved {fmtDate(inv.date)}{inv.notes ? ` — ${inv.notes}` : ''}
                   </Text>
                 </View>
-                <View style={{ borderWidth: 1, borderColor: T.amber, backgroundColor: T.amber + '22', borderRadius: 16, paddingHorizontal: 9, paddingVertical: 3 }}>
-                  <Text style={{ color: T.amber, fontSize: 11, fontWeight: '700' }}>Future Work</Text>
+                <View style={{ backgroundColor: T.amber + '22', borderColor: T.amber, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
+                  <Text style={{ color: T.amber, fontSize: 10, fontWeight: '700' }}>Future Work</Text>
                 </View>
               </View>
-              <Btn title="Start Work \u2014 Add Amounts & Create Invoice" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ marginTop: 10, paddingVertical: 9 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 8 }}>
+                <TouchableOpacity onPress={() => go('invoiceForm', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 8 }} accessible accessibilityLabel="Start Work">
+                  <Ionicons name="play-outline" size={18} color={T.accent} />
+                </TouchableOpacity>
+              </View>
             </View>
           ))}
         </View>
       )}
 
       <View style={{ marginTop: 18 }}>
-        <ScreenHeader title="Invoice History" T={T} />
-        {invs.length === 0 ? (
-          <Empty title="No invoices yet" msg={`Add work for ${c.name} \u2014 the invoice is created right away.`} T={T} actionTitle="Add Work / Invoice" onAction={() => go('customerForm', { workCustomerId: c.id })} />
+        <ScreenHeader title="Complete History — Work, Services & Payments" T={T} />
+        {allRecords.length === 0 ? (
+          <Empty title="No history yet" msg={`Add work for ${c.name} — the invoice is created right away.`} T={T} actionTitle="Add Work / Invoice" onAction={() => go('customerForm', { workCustomerId: c.id })} />
         ) : (
-          invs.map((inv) => {
+          allRecords.map((inv) => {
             const cc = calcInvoice(inv);
+            const future = isFutureWork(inv);
+            const pays = [...(inv.payments || [])].sort((a, b) => String(b.date).localeCompare(String(a.date)));
             return (
-              <TouchableOpacity key={inv.id} onPress={() => go('invoiceView', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <View>
-                    <Text style={{ color: T.text, fontWeight: '700' }}>{serviceNameOf(inv) || inv.number}</Text>
-                    <Text style={{ color: T.muted, fontSize: 12 }}>{inv.number ? `${inv.number} \u2022 ` : ''}{fmtDate(inv.date)}</Text>
+              <View key={inv.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+                <TouchableOpacity onPress={() => go('invoiceView', { invoiceId: inv.id })} activeOpacity={0.8}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                    <View style={{ flex: 1, paddingRight: 10 }}>
+                      <Text style={{ color: T.text, fontWeight: '700', fontSize: 14 }}>{serviceNameOf(inv) || inv.number || 'Work'}</Text>
+                      <Text style={{ color: T.muted, fontSize: 11, marginTop: 2 }}>
+                        {[inv.number, fmtDate(inv.date)].filter(Boolean).join(' • ')}
+                      </Text>
+                    </View>
+                    {future ? (
+                      <View style={{ backgroundColor: T.amber + '22', borderColor: T.amber, borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 }}>
+                        <Text style={{ color: T.amber, fontSize: 10, fontWeight: '700' }}>Future Work</Text>
+                      </View>
+                    ) : (
+                      <StatusBadge status={cc.status} T={T} />
+                    )}
                   </View>
-                  <StatusBadge status={cc.status} T={T} />
+                  {(inv.items || []).length > 1 && (
+                    <View style={{ marginTop: 6 }}>
+                      {inv.items.map((it, i) => (
+                        <Text key={it.id || i} style={{ color: T.muted, fontSize: 11 }}>
+                          • {it.name}{it.qty > 1 ? ` × ${it.qty}` : ''} — {inr(it.price * it.qty)}
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                  {!future && (
+                    <Text style={{ color: T.muted, fontSize: 11, marginTop: 6 }}>
+                      Total {inr(cc.grand)} • Paid {inr(cc.paid)} •{' '}
+                      <Text style={{ color: cc.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(cc.pending)}</Text>
+                    </Text>
+                  )}
+                  {inv.notes ? <Text style={{ color: T.muted, fontSize: 11, marginTop: 4 }}>Note: {inv.notes}</Text> : null}
+                  {(inv.nextFollowUp || inv.lastFollowUp || inv.followUpNote) && (
+                    <Text style={{ color: T.muted, fontSize: 11, marginTop: 2 }}>
+                      Follow-up:{inv.nextFollowUp ? ` reminder ${fmtDate(inv.nextFollowUp)}` : ''}{inv.lastFollowUp ? ` • last ${fmtDate(inv.lastFollowUp)}` : ''}{inv.followUpNote ? ` • ${inv.followUpNote}` : ''}
+                    </Text>
+                  )}
+                  {pays.length > 0 && (
+                    <View style={{ marginTop: 6, backgroundColor: T.card2, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 8 }}>
+                      <Text style={{ color: T.muted, fontSize: 10, fontWeight: '700', marginBottom: 3 }}>PAYMENTS ON THIS {future ? 'WORK' : 'INVOICE'}</Text>
+                      {pays.map((p) => (
+                        <Text key={p.id} style={{ color: T.green, fontSize: 11, fontWeight: '700' }}>
+                          {inr(p.amount)} <Text style={{ color: T.muted, fontWeight: '400' }}>via {p.method} • {fmtDate(p.date)}{p.note ? ` • ${p.note}` : ''}</Text>
+                        </Text>
+                      ))}
+                    </View>
+                  )}
+                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+                  {future ? (
+                    <TouchableOpacity onPress={() => go('invoiceForm', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Start Work">
+                      <Ionicons name="play-outline" size={17} color={T.accent} />
+                    </TouchableOpacity>
+                  ) : (
+                    <>
+                      <TouchableOpacity onPress={() => go('invoiceView', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="View Invoice">
+                        <Ionicons name="eye-outline" size={17} color={T.accent} />
+                      </TouchableOpacity>
+                      {cc.pending > 0 && (
+                        <TouchableOpacity onPress={() => go('invoiceView', { invoiceId: inv.id, openPay: true })} activeOpacity={0.8} style={{ backgroundColor: T.green + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Add Money">
+                          <Ionicons name="cash-outline" size={17} color={T.green} />
+                        </TouchableOpacity>
+                      )}
+                      {cc.pending > 0 && (
+                        <TouchableOpacity onPress={() => markPaid(inv.id, cc.pending)} activeOpacity={0.8} style={{ backgroundColor: T.amber + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Mark Paid">
+                          <Ionicons name="checkmark-circle-outline" size={17} color={T.amber} />
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity onPress={() => go('invoiceForm', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Edit Invoice">
+                        <Ionicons name="create-outline" size={17} color={T.text} />
+                      </TouchableOpacity>
+                    </>
+                  )}
                 </View>
-                <Text style={{ color: T.muted, fontSize: 12, marginTop: 8 }}>
-                  Total {inr(cc.grand)} \u2022 Paid {inr(cc.paid)} \u2022{' '}
-                  <Text style={{ color: cc.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(cc.pending)}</Text>
-                </Text>
-              </TouchableOpacity>
+              </View>
             );
           })
         )}
+      </View>
+
+      <View style={{ marginTop: 18 }}>
+        <ScreenHeader title="Payment History" T={T} />
+        <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 12, padding: 12 }}>
+          <Row label="Total received from this customer" value={inr(totalPaid)} T={T} bold color={T.green} />
+          {paymentsFlat.length === 0 ? (
+            <Text style={{ color: T.muted, marginTop: 6 }}>No payments recorded yet. Payments will appear here with date, method and amount.</Text>
+          ) : (
+            paymentsFlat.map(({ payment, invoice }) => (
+              <TouchableOpacity key={payment.id} onPress={() => go('invoiceView', { invoiceId: invoice.id })} activeOpacity={0.8} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: T.border }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 13 }}>
+                    {inr(payment.amount)} <Text style={{ color: T.muted, fontWeight: '400' }}>via {payment.method}</Text>
+                  </Text>
+                  <Text style={{ color: T.muted, fontSize: 11 }}>
+                    {fmtDate(payment.date)}{payment.note ? ` • ${payment.note}` : ''}
+                  </Text>
+                  <Text style={{ color: T.muted, fontSize: 11 }}>
+                    {[serviceNameOf(invoice), invoice.number].filter(Boolean).join(' • ')}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward-outline" size={18} color={T.accent} />
+              </TouchableOpacity>
+            ))
+          )}
+        </View>
       </View>
     </ScrollView>
   );

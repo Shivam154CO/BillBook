@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { inr, num, uid } from './store';
 import { Btn, Field, ScreenHeader, Empty, ThemeColors } from './ui';
 import { AppData, Product, ScreenName } from './types';
@@ -46,15 +47,21 @@ export function ProductList({ data, updateData, T, go }: ProductListProps) {
           />
         ) : (
           list.map((p) => (
-            <View key={p.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ color: T.text, fontWeight: '700', fontSize: 16, flex: 1 }}>{p.name}</Text>
+            <View key={p.id} style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                <Text style={{ color: T.text, fontWeight: '700', fontSize: 15, flex: 1 }}>{p.name}</Text>
                 {p.price > 0 ? <Text style={{ color: T.accent, fontWeight: '800' }}>{inr(p.price)}</Text> : null}
               </View>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-                <Btn title="Use for Customer" T={T} onPress={() => go('customerForm', {})} style={{ flex: 1, minWidth: 140, paddingVertical: 8 }} />
-                <Btn title="Edit" T={T} variant="outline" onPress={() => go('productForm', { productId: p.id })} style={{ flex: 1, minWidth: 90, paddingVertical: 8 }} />
-                <Btn title="Delete" T={T} variant="danger" onPress={() => del(p)} style={{ flex: 1, minWidth: 90, paddingVertical: 8 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+                <TouchableOpacity onPress={() => go('customerForm', { prefillService: p.name })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Use for Customer">
+                  <Ionicons name="person-add-outline" size={17} color={T.accent} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => go('productForm', { productId: p.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Edit Service">
+                  <Ionicons name="create-outline" size={17} color={T.text} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => del(p)} activeOpacity={0.8} style={{ backgroundColor: T.red + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Delete Service">
+                  <Ionicons name="trash-outline" size={17} color={T.red} />
+                </TouchableOpacity>
               </View>
             </View>
           ))

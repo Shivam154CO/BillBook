@@ -3,11 +3,12 @@ import { View, Text, ScrollView, Alert, Image, TouchableOpacity } from 'react-na
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
-import { defaultSettings, emptyData, getFollowUpItems } from './store';
+import { defaultSettings, emptyData, getFollowUpItems, inr, num, todayISO, uid, loadData, saveData, followUpAttentionCount, normalizeMobile } from './store';
 import { buildReminders, cancelFollowUpReminders, requestNotificationPermission, scheduleFollowUpReminders } from './notifications';
 import { shareTextFile } from './pdf';
 import { Btn, Field, Chips, Row, ThemeColors } from './ui';
 import { AppData, Settings as SettingsType, ScreenName } from './types';
+import { setPin, disablePin, setSecretKey, isPinEnabled, isSecretKeyEnabled, isBiometricEnabled } from './security';
 
 interface SettingsProps {
   data: AppData;
@@ -38,14 +39,21 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
     if (res.canceled || !res.assets?.[0]) return;
     const a = res.assets[0];
     if (a.base64) {
-      set('logoBase64', a.base64);
-      setMsg('Logo selected \u2014 press Save Settings to keep it.');
+      const logoBase64 = a.base64;
+      set('logoBase64', logoBase64);
+      // Auto-save logo immediately so it persists across tabs/app restarts
+      updateData((d) => { d.settings.logoBase64 = logoBase64; });
+      setMsg('Logo saved.');
     } else {
       Alert.alert('Could not read image', 'Please pick a JPG/PNG logo.');
     }
   };
 
-  const removeLogo = () => { set('logoBase64', ''); setMsg('Logo removed \u2014 press Save Settings.'); };
+  const removeLogo = () => { 
+    set('logoBase64', ''); 
+    updateData((d) => { d.settings.logoBase64 = ''; });
+    setMsg('Logo removed.'); 
+  };
 
   const enableNotifications = async () => {
     setMsg('');
@@ -56,13 +64,174 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
     }
     updateData((d) => { d.settings.notificationsEnabled = true; });
     const n = await scheduleFollowUpReminders(buildReminders(getFollowUpItems(data.invoices)));
-    setMsg(`Follow-up reminders ON \u2014 ${n} scheduled at 10:00 AM on their dates.`);
+    setMsg(`Follow-up reminders ON — ${n} scheduled at 10:00 AM on their dates.`);
   };
 
   const disableNotifications = async () => {
     await cancelFollowUpReminders();
     updateData((d) => { d.settings.notificationsEnabled = false; });
     setMsg('Device follow-up reminders turned OFF. The in-app Follow-ups list still works.');
+  };
+
+  const setNewPin = async () => {
+    Alert.prompt('Set PIN', 'Enter a 4-6 digit PIN', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Next',
+        onPress: (pin) => {
+          if (!pin || pin.length < 4 || pin.length > 6 || !/^\d+$/.test(pin)) {
+            Alert.alert('Invalid PIN', 'PIN must be 4-6 digits');
+            return;
+          }
+          Alert.prompt('Confirm PIN', 'Enter PIN again to confirm', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Set PIN',
+              onPress: async (confirmPin) => {
+                if (confirmPin !== pin) {
+                  Alert.alert('Mismatch', 'PINs do not match');
+                  return;
+                }
+                await setPin(pin);
+                updateData((d) => { d.settings.securityPinEnabled = true; });
+                setMsg('PIN set successfully. App will lock on next launch.');
+              },
+            },
+          ], 'secure-text');
+        },
+      },
+    ], 'secure-text');
+  };
+
+  const changePin = async () => {
+    Alert.prompt('Change PIN', 'Enter current PIN', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Verify',
+        onPress: async (currentPin) => {
+          const { verifyPin } = await import('./security');
+          const valid = await verifyPin(currentPin);
+          if (!valid) {
+            Alert.alert('Incorrect', 'Current PIN is incorrect');
+            return;
+          }
+          Alert.prompt('New PIN', 'Enter new 4-6 digit PIN', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Next',
+              onPress: (newPin) => {
+                if (!newPin || newPin.length < 4 || newPin.length > 6 || !/^\d+$/.test(newPin)) {
+                  Alert.alert('Invalid PIN', 'PIN must be 4-6 digits');
+                  return;
+                }
+                Alert.prompt('Confirm New PIN', 'Enter new PIN again', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Change',
+                    onPress: async (confirmPin) => {
+                      if (confirmPin !== newPin) {
+                        Alert.alert('Mismatch', 'PINs do not match');
+                        return;
+                      }
+                      await setPin(newPin);
+                      setMsg('PIN changed successfully.');
+                    },
+                  },
+                ], 'secure-text');
+              },
+            },
+          ], 'secure-text');
+        },
+      },
+    ], 'secure-text');
+  };
+
+  const confirmDisablePin = () => {
+    Alert.alert('Disable PIN Lock?', 'App will no longer require PIN to open. Secret key will also be disabled.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Disable',
+        style: 'destructive',
+        onPress: async () => {
+          await disablePin();
+          updateData((d) => { d.settings.securityPinEnabled = false; d.settings.secretKeyEnabled = false; });
+          setMsg('PIN lock disabled.');
+        },
+      },
+    ]);
+  };
+
+  const setNewSecretKey = async () => {
+    Alert.prompt('Set Secret Key', 'Enter a memorable phrase or word', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Next',
+        onPress: (secret) => {
+          if (!secret || secret.length < 4) {
+            Alert.alert('Too short', 'Secret key must be at least 4 characters');
+            return;
+          }
+          Alert.prompt('Confirm Secret Key', 'Enter secret key again', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Set',
+              onPress: async (confirmSecret) => {
+                if (confirmSecret !== secret) {
+                  Alert.alert('Mismatch', 'Secret keys do not match');
+                  return;
+                }
+                await setSecretKey(secret);
+                updateData((d) => { d.settings.secretKeyEnabled = true; });
+                setMsg('Secret key set successfully.');
+              },
+            },
+          ], 'secure-text');
+        },
+      },
+    ], 'secure-text');
+  };
+
+  const changeSecretKey = async () => {
+    Alert.prompt('Change Secret Key', 'Enter current secret key', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Verify',
+        onPress: async (currentSecret) => {
+          const { verifySecretKey } = await import('./security');
+          const valid = await verifySecretKey(currentSecret);
+          if (!valid) {
+            Alert.alert('Incorrect', 'Current secret key is incorrect');
+            return;
+          }
+          Alert.prompt('New Secret Key', 'Enter new secret key', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+              text: 'Next',
+              onPress: (newSecret) => {
+                if (!newSecret || newSecret.length < 4) {
+                  Alert.alert('Too short', 'Secret key must be at least 4 characters');
+                  return;
+                }
+                Alert.prompt('Confirm New Secret Key', 'Enter new secret key again', [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Change',
+                    onPress: async (confirmSecret) => {
+                      if (confirmSecret !== newSecret) {
+                        Alert.alert('Mismatch', 'Secret keys do not match');
+                        return;
+                      }
+                      await setSecretKey(newSecret);
+                      setMsg('Secret key changed successfully.');
+                    },
+                  },
+                ], 'secure-text');
+              },
+            },
+          ], 'secure-text');
+        },
+      },
+    ], 'secure-text');
   };
 
   const backup = async () => {
@@ -72,7 +241,7 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
       const json = JSON.stringify(data, null, 2);
       const d = new Date().toISOString().slice(0, 10);
       await shareTextFile(`mybillbook-backup-${d}.json`, json, 'application/json');
-      setMsg('Backup file ready \u2014 save it to Drive/Files/WhatsApp to keep it safe.');
+      setMsg('Backup file ready — save it to Drive/Files/WhatsApp to keep it safe.');
     } catch (e) {
       setMsg(`Backup failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -155,9 +324,9 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
             {form.logoBase64 && <Btn title="Remove" variant="danger" T={T} onPress={removeLogo} style={{ paddingHorizontal: 16 }} />}
           </View>
         </View>
-        <Field label="Business Name" value={form.businessName} onChangeText={(v) => set('businessName', v)} T={T} placeholder="e.g. Sharma Traders" />
-        <Field label="Address" value={form.address} onChangeText={(v) => set('address', v)} T={T} placeholder="Shop address" multiline />
-        <Field label="Mobile" value={form.mobile} onChangeText={(v) => set('mobile', v)} T={T} keyboardType="phone-pad" placeholder="98765 43210" />
+        <Field label="Business Name" value={form.businessName} onChangeText={(v) => set('businessName', v)} T={T} />
+        <Field label="Address" value={form.address} onChangeText={(v) => set('address', v)} T={T} multiline />
+        <Field label="Mobile" value={form.mobile} onChangeText={(v) => set('mobile', v)} T={T} keyboardType="phone-pad" />
       </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
@@ -174,13 +343,43 @@ export default function Settings({ data, updateData, T, go, setThemeMode }: Sett
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
         <Text style={{ color: T.text, fontWeight: '800', marginBottom: 4 }}>Follow-up Notifications</Text>
-        <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>
-          Reminds you at 10:00 AM on the follow-up date for pending money and future-work discussions. Set dates from the Follow-ups tab or any invoice.
-        </Text>
         <Row label="Device reminders" value={s.notificationsEnabled ? 'ON' : 'OFF'} T={T} bold color={s.notificationsEnabled ? T.green : T.muted} />
         <Btn title={s.notificationsEnabled ? 'Reschedule Reminders' : 'Enable Reminders'} T={T} onPress={enableNotifications} style={{ marginTop: 8 }} />
         {s.notificationsEnabled && <Btn title="Turn OFF Device Reminders" variant="outline" T={T} onPress={disableNotifications} style={{ marginTop: 8 }} />}
         <Btn title="Open Follow-ups" variant="ghost" T={T} onPress={() => go('followups', {})} style={{ marginTop: 4 }} />
+      </View>
+
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 4 }}>App Lock & Security</Text>
+        {s.securityPinEnabled ? (
+          <>
+            <Row label="PIN Lock" value="Enabled" T={T} bold color={T.green} />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <Btn title="Change PIN" variant="outline" T={T} onPress={changePin} style={{ flex: 1, minWidth: 140 }} />
+              <Btn title="Disable PIN" variant="danger" T={T} onPress={confirmDisablePin} style={{ flex: 1, minWidth: 140 }} />
+            </View>
+            {(await isBiometricEnabled()) && (
+              <Row label="Fingerprint/Face ID" value="Available" T={T} color={T.accent} />
+            )}
+          </>
+        ) : (
+          <>
+            <Row label="PIN Lock" value="Disabled" T={T} color={T.muted} />
+            <Btn title="Set PIN" T={T} onPress={setNewPin} style={{ marginTop: 8 }} />
+          </>
+        )}
+        {(await isSecretKeyEnabled()) ? (
+          <>
+            <Row label="Secret Key" value="Enabled" T={T} bold color={T.amber} style={{ marginTop: 12 }} />
+            <Btn title="Change Secret Key" variant="outline" T={T} onPress={changeSecretKey} style={{ marginTop: 8 }} />
+          </>
+        ) : (
+          <>
+            <Row label="Secret Key" value="Disabled" T={T} color={T.muted} style={{ marginTop: 12 }} />
+            <Btn title="Set Secret Key" variant="outline" T={T} onPress={setNewSecretKey} style={{ marginTop: 8 }} />
+          </>
+        )}
+        <Text style={{ color: T.muted, fontSize: 11, marginTop: 8 }}>Secret key provides an alternative unlock method. Use a memorable phrase.</Text>
       </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>

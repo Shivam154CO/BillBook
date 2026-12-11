@@ -64,16 +64,16 @@ export function buildReminders(items: FollowUpItem[]): ScheduledReminder[] {
     if (item.kind === 'future') {
       out.push({
         invoiceId: inv.id,
-        title: `Future work follow-up \u2014 ${inv.customerName}`,
-        body: `${service}${inv.followUpNote ? ` \u2022 ${inv.followUpNote}` : ' \u2014 discuss and start the work.'}`,
+        title: `Future work follow-up — ${inv.customerName}`,
+        body: `${service}${inv.followUpNote ? ` • ${inv.followUpNote}` : ' — discuss and start the work.'}`,
         dateISO,
       });
     } else {
       const pending = calcInvoice(inv).pending;
       out.push({
         invoiceId: inv.id,
-        title: `Pending money follow-up \u2014 ${inv.customerName}`,
-        body: `${service} \u2022 ${inr(pending)} pending${inv.followUpNote ? ` \u2022 ${inv.followUpNote}` : ''}`,
+        title: `Pending money follow-up — ${inv.customerName}`,
+        body: `${service} • ${inr(pending)} pending${inv.followUpNote ? ` • ${inv.followUpNote}` : ''}`,
         dateISO,
       });
     }

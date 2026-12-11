@@ -215,6 +215,19 @@ export const normalizeMobile = (raw: string | undefined | null): string => {
 };
 
 /**
+ * Remember a service name in the saved Services list (once), so it is suggested
+ * next time any customer is added. Mutates the draft; returns true if added.
+ */
+export function rememberService(draft: AppData, rawName: string | undefined | null): boolean {
+  const name = String(rawName || '').trim();
+  if (!name) return false;
+  const exists = (draft.products || []).some((p) => p.name.trim().toLowerCase() === name.toLowerCase());
+  if (exists) return false;
+  draft.products.unshift({ id: uid(), name, desc: '', price: 0, gst: 0, unit: '', createdAt: new Date().toISOString() });
+  return true;
+}
+
+/**
  * Find a saved customer by mobile (preferred) or name, updating their details,
  * otherwise create them. Mutates the draft. Returns the customer id.
  */
@@ -436,7 +449,7 @@ export function dailySalesReport(invoices: Invoice[], days = 7): DayReport[] {
   return out;
 }
 
-/** Week-wise sales report for the last N weeks (Monday\u2013Sunday, newest first), by invoice date. */
+/** Week-wise sales report for the last N weeks (Monday–Sunday, newest first), by invoice date. */
 export function weeklySalesReport(invoices: Invoice[], weeks = 8): WeekReport[] {
   const out: WeekReport[] = [];
   const now = new Date();
@@ -450,7 +463,7 @@ export function weeklySalesReport(invoices: Invoice[], weeks = 8): WeekReport[] 
     out.push({
       from,
       to,
-      label: `${shortDate(from)} \u2013 ${shortDate(to)}`,
+      label: `${shortDate(from)} — ${shortDate(to)}`,
       ...aggregateRange(invoices, from, to),
     });
   }

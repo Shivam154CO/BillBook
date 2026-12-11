@@ -45,8 +45,8 @@ export function FollowUpEditor({
     <View style={{ marginTop: 12, backgroundColor: T.card2, borderColor: T.border, borderWidth: 1, borderRadius: 12, padding: 12 }}>
       <Text style={{ color: T.muted, fontSize: 11, fontWeight: '600', marginBottom: 5 }}>REMIND ME ON</Text>
       <Chips options={['Today', 'Tomorrow', 'In 3 days', 'In 7 days']} selected={quickLabel} onSelect={(v) => quick(String(v))} T={T} />
-      <Field label="Follow-up Date (YYYY-MM-DD)" value={date} onChangeText={setDate} T={T} placeholder="2026-12-15" />
-      <Field label="Discussion Note" value={note} onChangeText={setNote} T={T} placeholder="e.g. Called, said will pay on Friday" multiline />
+      <Field label="Follow-up Date (YYYY-MM-DD)" value={date} onChangeText={setDate} T={T} />
+      <Field label="Discussion Note" value={note} onChangeText={setNote} T={T} multiline />
       <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
         <Btn title={saveTitle} T={T} onPress={onSave} style={{ flex: 1, minWidth: 130 }} />
         <Btn title="Cancel" variant="outline" T={T} onPress={onCancel} style={{ flex: 1, minWidth: 110 }} />
@@ -90,7 +90,7 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
       t.followUpNote = remindNote.trim();
     });
     setExpandedId(null);
-    setMsg(`Reminder set for ${fmtDate(remindDate)}${enabled ? ' \u2014 device notification will fire at 10:00 AM that day.' : '.'}`);
+    setMsg(`Reminder set for ${fmtDate(remindDate)}${enabled ? ' — device notification will fire at 10:00 AM that day.' : '.'}`);
     if (enabled) {
       const updated = items.map((i) => (i.invoice.id === inv.id ? { ...i, invoice: { ...inv, nextFollowUp: remindDate, followUpNote: remindNote.trim() } } : i));
       scheduleFollowUpReminders(buildReminders(updated)).catch(() => {});
@@ -132,8 +132,8 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
     const biz = data.settings.businessName || 'My BillBook';
     const service = serviceNameOf(inv) || 'service';
     const text = isFuture
-      ? `Hello ${inv.customerName}, this is ${biz}. Following up on your ${service} work \u2014 shall we schedule it? Please reply with a suitable time.`
-      : `Hello ${inv.customerName}, this is ${biz}. Following up on your ${service} \u2014 pending amount is ${inr(pending)}. Please let us know when you can pay. Thank you!`;
+      ? `Hello ${inv.customerName}, this is ${biz}. Following up on your ${service} work — shall we schedule it? Please reply with a suitable time.`
+      : `Hello ${inv.customerName}, this is ${biz}. Following up on your ${service} — pending amount is ${inr(pending)}. Please let us know when you can pay. Thank you!`;
     Linking.openURL(`https://wa.me/91${digits}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('Could not open WhatsApp', 'WhatsApp could not be opened on this device.'));
   };
 
@@ -144,14 +144,14 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
       Alert.alert(
         'Notifications not enabled',
         perm.status === 'error'
-          ? 'Device notifications could not be started here (this can happen in Expo Go). The in-app Follow-ups list always works \u2014 and device reminders will work in the installed APK build.'
-          : 'Permission denied. Allow Notifications for My BillBook in phone Settings \u2192 Apps, then try again. In-app follow-ups still work meanwhile.'
+          ? 'Device notifications could not be started here (this can happen in Expo Go). The in-app Follow-ups list always works — and device reminders will work in the installed APK build.'
+          : 'Permission denied. Allow Notifications for My BillBook in phone Settings → Apps, then try again. In-app follow-ups still work meanwhile.'
       );
       return;
     }
     updateData((d) => { d.settings.notificationsEnabled = true; });
     const n = await scheduleFollowUpReminders(buildReminders(items));
-    setMsg(`Device reminders ON \u2014 ${n} reminder(s) scheduled at 10:00 AM on their follow-up dates (past-due items are flagged here in the app).`);
+    setMsg(`Device reminders ON — ${n} reminder(s) scheduled at 10:00 AM on their follow-up dates (past-due items are flagged here in the app).`);
   };
 
   const statusText = (item: FollowUpItem): { text: string; color: string } => {
@@ -159,12 +159,12 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
     if (item.kind === 'future') {
       if (item.overdue) return { text: `Follow-up overdue since ${fmtDate(item.reminderDate)}`, color: T.red };
       if (inv.nextFollowUp) return { text: `Discuss on ${fmtDate(inv.nextFollowUp)}`, color: T.amber };
-      return { text: `Saved ${fmtDate(inv.date)} \u2022 no follow-up date set`, color: T.muted };
+      return { text: `Saved ${fmtDate(inv.date)} • no follow-up date set`, color: T.muted };
     }
-    if (item.overdue) return { text: `Overdue \u2022 follow-up was ${fmtDate(item.reminderDate)}`, color: T.red };
+    if (item.overdue) return { text: `Overdue • follow-up was ${fmtDate(item.reminderDate)}`, color: T.red };
     if (inv.nextFollowUp) return { text: inv.nextFollowUp === today ? 'Follow up today' : `Reminder ${fmtDate(inv.nextFollowUp)}`, color: T.amber };
-    if (inv.dueDate) return { text: `Due ${fmtDate(inv.dueDate)} \u2022 ${item.daysSince} day(s) since invoice`, color: T.amber };
-    return { text: `${item.daysSince} day(s) since invoice \u2022 no reminder set`, color: T.muted };
+    if (inv.dueDate) return { text: `Due ${fmtDate(inv.dueDate)} • ${item.daysSince} day(s) since invoice`, color: T.amber };
+    return { text: `${item.daysSince} day(s) since invoice • no reminder set`, color: T.muted };
   };
 
   const renderEditor = (item: FollowUpItem) =>
@@ -195,7 +195,7 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-      <ScreenHeader title="Follow-ups" subtitle={`${attention} need${attention === 1 ? 's' : ''} attention \u2022 ${pendingItems.length} pending money, ${futureItems.length} future work`} T={T} onBack={() => go('home', {})} />
+      <ScreenHeader title="Follow-ups" subtitle={`${attention} need${attention === 1 ? 's' : ''} attention • ${pendingItems.length} pending money, ${futureItems.length} future work`} T={T} onBack={() => go('home', {})} />
       {msg && (
         <View style={{ backgroundColor: T.green + '22', borderColor: T.green, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
           <Text style={{ color: T.text }}>{msg}</Text>
@@ -207,15 +207,12 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
           <Ionicons name={enabled ? 'notifications' : 'notifications-outline'} size={20} color={enabled ? T.green : T.muted} />
           <Text style={{ color: T.text, fontWeight: '800' }}>Device reminders: {enabled ? 'ON' : 'OFF'}</Text>
         </View>
-        <Text style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>
-          Get a phone notification at 10:00 AM on each follow-up date for pending money and future-work discussions. The list below works even without notifications.
-        </Text>
         <Btn title={enabled ? 'Reschedule Device Reminders' : 'Enable Device Reminders'} T={T} onPress={enableNotifications} style={{ marginTop: 10 }} />
       </View>
 
       <ScreenHeader title={`Pending Money (${pendingItems.length})`} T={T} />
       {pendingItems.length === 0 ? (
-        <Empty title="No pending money" msg="All invoices are fully paid. New pending amounts will appear here for follow-up." T={T} />
+        <Empty title="No pending money" T={T} />
       ) : (
         pendingItems.map((item) => {
           const inv = item.invoice;
@@ -229,22 +226,33 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
                   <Text style={{ color: st.color, fontWeight: '700', fontSize: 12 }}>{st.text}</Text>
                 </View>
                 <Text style={{ color: T.muted, fontSize: 12, marginTop: 3 }}>
-                  {[serviceNameOf(inv), inv.number, fmtDate(inv.date), inv.customerMobile].filter(Boolean).join(' \u2022 ')}
+                  {[serviceNameOf(inv), inv.number, fmtDate(inv.date), inv.customerMobile].filter(Boolean).join(' • ')}
                 </Text>
                 <Text style={{ color: T.muted, fontSize: 12, marginTop: 8 }}>
-                  Total {inr(c.grand)} \u2022 Paid {inr(c.paid)} \u2022 <Text style={{ color: T.amber, fontWeight: '800' }}>Pending {inr(c.pending)}</Text>
+                  Total {inr(c.grand)} • Paid {inr(c.paid)} • <Text style={{ color: T.amber, fontWeight: '800' }}>Pending {inr(c.pending)}</Text>
                 </Text>
                 {inv.followUpNote ? <Text style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>Discussion: {inv.followUpNote}</Text> : null}
                 {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 12 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
               </TouchableOpacity>
-              {renderContactButtons(inv, c.pending, false)}
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                <Btn title="Set Reminder" variant="outline" T={T} onPress={() => (expandedId === inv.id ? setExpandedId(null) : openEditor(item))} style={{ flex: 1, minWidth: 120, paddingVertical: 8 }} />
-                <Btn title="Followed Up" T={T} variant="blue" onPress={() => markFollowedUp(inv)} style={{ flex: 1, minWidth: 110, paddingVertical: 8 }} />
-              </View>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                <Btn title="+ Add Money" variant="blue" T={T} onPress={() => go('invoiceView', { invoiceId: inv.id, openPay: true })} style={{ flex: 1, minWidth: 110, paddingVertical: 8 }} />
-                <Btn title={`Mark Paid (${inr(c.pending)})`} T={T} onPress={() => markPaid(inv)} style={{ flex: 1, minWidth: 140, paddingVertical: 8 }} />
+              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+                <TouchableOpacity onPress={() => call(inv)} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Call Customer">
+                  <Ionicons name="call-outline" size={17} color={T.accent} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => whatsapp(inv, c.pending, false)} activeOpacity={0.8} style={{ backgroundColor: T.green + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="WhatsApp">
+                  <Ionicons name="logo-whatsapp" size={17} color={T.green} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => (expandedId === inv.id ? setExpandedId(null) : openEditor(item))} activeOpacity={0.8} style={{ backgroundColor: T.amber + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel={expandedId === inv.id ? 'Close Reminder' : 'Set Reminder'}>
+                  <Ionicons name={expandedId === inv.id ? 'time-outline' : 'alarm-outline'} size={17} color={T.amber} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => markFollowedUp(inv)} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Mark Followed Up">
+                  <Ionicons name="checkmark-circle-outline" size={17} color={T.text} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => go('invoiceView', { invoiceId: inv.id, openPay: true })} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Add Money">
+                  <Ionicons name="cash-outline" size={17} color={T.accent2} />
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => markPaid(inv)} activeOpacity={0.8} style={{ backgroundColor: T.green + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Mark Paid">
+                  <Ionicons name="checkmark-done-outline" size={17} color={T.green} />
+                </TouchableOpacity>
               </View>
               {renderEditor(item)}
             </View>
@@ -253,7 +261,7 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
       )}
 
       <View style={{ marginTop: 18 }}>
-        <ScreenHeader title={`Future Work Discussion (${futureItems.length})`} T={T} />
+        <ScreenHeader title={`Future Work (${futureItems.length})`} T={T} />
         {futureItems.length === 0 ? (
           <Empty title="No future work" msg="Save a customer as Future Work (name, mobile, service) and it will appear here for discussion follow-up." T={T} actionTitle="Add Future Work" onAction={() => go('customerForm', {})} />
         ) : (
@@ -261,22 +269,33 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
             const inv = item.invoice;
             const st = statusText(item);
             return (
-              <View key={inv.id} style={{ backgroundColor: T.card, borderColor: T.amber, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 16, flex: 1 }}>{inv.customerName}</Text>
-                  <Text style={{ color: st.color, fontWeight: '700', fontSize: 12 }}>{st.text}</Text>
-                </View>
-                <Text style={{ color: T.muted, fontSize: 12, marginTop: 3 }}>
-                  {[serviceNameOf(inv), inv.customerMobile, `Saved ${fmtDate(inv.date)}`].filter(Boolean).join(' \u2022 ')}
-                </Text>
-                {inv.notes ? <Text style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>Note: {inv.notes}</Text> : null}
-                {inv.followUpNote ? <Text style={{ color: T.muted, fontSize: 12 }}>Discussion: {inv.followUpNote}</Text> : null}
-                {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 12 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
-                {renderContactButtons(inv, 0, true)}
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
-                  <Btn title="Start Work" T={T} onPress={() => go('invoiceForm', { invoiceId: inv.id })} style={{ flex: 1, minWidth: 110, paddingVertical: 8 }} />
-                  <Btn title="Set Reminder" variant="outline" T={T} onPress={() => (expandedId === inv.id ? setExpandedId(null) : openEditor(item))} style={{ flex: 1, minWidth: 110, paddingVertical: 8 }} />
-                  <Btn title="Discussed" variant="blue" T={T} onPress={() => markFollowedUp(inv)} style={{ flex: 1, minWidth: 100, paddingVertical: 8 }} />
+              <View key={inv.id} style={{ backgroundColor: T.card, borderColor: T.amber, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 8 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <View style={{ flex: 1, paddingRight: 10 }}>
+                    <Text style={{ color: T.text, fontWeight: '700', fontSize: 15 }}>{inv.customerName}</Text>
+                    <Text style={{ color: T.muted, fontSize: 11, marginTop: 1 }}>
+                      {[serviceNameOf(inv), inv.customerMobile, `Saved ${fmtDate(inv.date)}`].filter(Boolean).join(' • ')}
+                    </Text>
+                    {inv.followUpNote && <Text style={{ color: T.amber, fontSize: 11, marginTop: 2 }}>Discussion: {inv.followUpNote}</Text>}
+                    {inv.lastFollowUp && <Text style={{ color: T.muted, fontSize: 11 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text>}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity onPress={() => call(inv)} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 6 }} accessible accessibilityLabel="Call Customer">
+                      <Ionicons name="call-outline" size={18} color={T.accent} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => whatsapp(inv, 0, true)} activeOpacity={0.8} style={{ backgroundColor: T.green + '26', borderRadius: 8, padding: 6 }} accessible accessibilityLabel="WhatsApp">
+                      <Ionicons name="logo-whatsapp" size={18} color={T.green} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => go('invoiceForm', { invoiceId: inv.id })} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 8, padding: 6 }} accessible accessibilityLabel="Start Work">
+                      <Ionicons name="play-outline" size={18} color={T.accent2} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => (expandedId === inv.id ? setExpandedId(null) : openEditor(item))} activeOpacity={0.8} style={{ backgroundColor: T.amber + '26', borderRadius: 8, padding: 6 }} accessible accessibilityLabel={expandedId === inv.id ? 'Close Reminder' : 'Set Reminder'}>
+                      <Ionicons name={expandedId === inv.id ? 'time-outline' : 'alarm-outline'} size={18} color={T.amber} />
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => markFollowedUp(inv)} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 6 }} accessible accessibilityLabel="Mark Followed Up">
+                      <Ionicons name="checkmark-circle-outline" size={18} color={T.text} />
+                    </TouchableOpacity>
+                  </View>
                 </View>
                 {renderEditor(item)}
               </View>

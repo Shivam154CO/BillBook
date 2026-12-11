@@ -16,7 +16,7 @@ export function buildInvoiceHtml(invoice: Invoice, settings: Settings): string {
       (it, idx) => `<tr>
         <td>${idx + 1}</td>
         <td>${esc(it.name)}</td>
-        <td class="r">${it.qty > 1 ? `${it.qty} \u00d7 ${inr(it.price)}` : inr(it.price)}</td>
+         <td class="r">${it.qty > 1 ? `${it.qty} × ${inr(it.price)}` : inr(it.price)}</td>
         <td class="r">${inr(it.amount)}</td>
       </tr>`
     )

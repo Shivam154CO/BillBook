@@ -63,7 +63,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
     setBusy(true);
     setMsg('');
     try {
-      await shareReportPdf('My BillBook \u2014 Sales Report', `${rangeLabel} (${filtered.length} invoices)`, filtered, stats, top);
+      await shareReportPdf('My BillBook — Sales Report', `${rangeLabel} (${filtered.length} invoices)`, filtered, stats, top);
     } catch (e) {
       setMsg(`PDF export failed: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -74,7 +74,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
     return (
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
         <ScreenHeader title="Reports & Analytics" T={T} onBack={() => go('home', {})} />
-        <Empty title="No data yet" msg="Add customers/work first \u2014 reports will appear here automatically." T={T} actionTitle="Add Customer / Work" onAction={() => go('customerForm', {})} />
+        <Empty title="No data yet" msg="Add customers/work first — reports will appear here automatically." T={T} actionTitle="Add Customer / Work" onAction={() => go('customerForm', {})} />
       </ScrollView>
     );
   }
@@ -114,7 +114,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
       <BarChart data={buckets} T={T} />
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
-        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Day-wise Sales \u2014 Last 7 Days</Text>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Day-wise Sales — Last 7 Days</Text>
         <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>By invoice date. Tap a day to see its invoices.</Text>
         {daily.map((d) => (
           <TouchableOpacity key={d.date} onPress={() => go('invoices', { focusFrom: d.date, focusTo: d.date })} activeOpacity={0.8} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.border }}>
@@ -126,14 +126,14 @@ export default function Reports({ data, T, go }: ReportsProps) {
               <View style={{ height: 6, width: `${Math.round((d.sales / dailyMax) * 100)}%`, backgroundColor: T.accent2, borderRadius: 3 }} />
             </View>
             <Text style={{ color: T.muted, fontSize: 12, marginTop: 5 }}>
-              {d.count} invoice(s) \u2022 Received {inr(d.received)} \u2022 <Text style={{ color: d.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(d.pending)}</Text>
+              {d.count} invoice(s) • Received {inr(d.received)} • <Text style={{ color: d.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(d.pending)}</Text>
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
-        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Week-wise Sales \u2014 Last 8 Weeks</Text>
+        <Text style={{ color: T.text, fontWeight: '800', marginBottom: 2 }}>Week-wise Sales — Last 8 Weeks</Text>
         <Text style={{ color: T.muted, fontSize: 12, marginBottom: 10 }}>Monday to Sunday weeks, by invoice date. Tap a week to see its invoices.</Text>
         {weekly.map((w) => (
           <TouchableOpacity key={w.from} onPress={() => go('invoices', { focusFrom: w.from, focusTo: w.to })} activeOpacity={0.8} style={{ paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: T.border }}>
@@ -145,7 +145,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
               <View style={{ height: 6, width: `${Math.round((w.sales / weeklyMax) * 100)}%`, backgroundColor: T.accent2, borderRadius: 3 }} />
             </View>
             <Text style={{ color: T.muted, fontSize: 12, marginTop: 5 }}>
-              {w.count} invoice(s) \u2022 Received {inr(w.received)} \u2022 <Text style={{ color: w.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(w.pending)}</Text>
+              {w.count} invoice(s) • Received {inr(w.received)} • <Text style={{ color: w.pending > 0 ? T.amber : T.green, fontWeight: '700' }}>Pending {inr(w.pending)}</Text>
             </Text>
           </TouchableOpacity>
         ))}
@@ -161,7 +161,7 @@ export default function Reports({ data, T, go }: ReportsProps) {
               <Text style={{ color: T.text, fontWeight: '600' }}>{i + 1}. {t.name}</Text>
               <Text style={{ color: T.muted, fontSize: 12 }}>
                 {inr(t.purchases)} {' '}
-                <Text style={{ color: t.pending > 0 ? T.amber : T.green }}>\u2022 pending {inr(t.pending)}</Text>
+                <Text style={{ color: t.pending > 0 ? T.amber : T.green }}>• pending {inr(t.pending)}</Text>
               </Text>
             </View>
           ))

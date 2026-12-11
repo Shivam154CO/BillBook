@@ -75,6 +75,8 @@ export interface Invoice {
   followUpNote?: string;
   /** Date (YYYY-MM-DD) the customer was last followed up with. */
   lastFollowUp?: string;
+  /** Work completion status. */
+  workStatus?: 'pending' | 'in_progress' | 'completed';
 }
 
 export interface AppData {
@@ -181,6 +183,8 @@ export interface NavScreen {
   /** Restrict the invoice list to a date range (from Reports day/week rows). */
   focusFrom?: string;
   focusTo?: string;
+  /** Prefill the service type when adding a customer (from Services list "Use"). */
+  prefillService?: string;
 }
 
 export interface DayReport {
