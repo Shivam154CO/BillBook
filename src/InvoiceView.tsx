@@ -89,9 +89,13 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
         <Text style={{ color: T.muted, fontSize: 13 }}>No follow-up reminder set for this {future ? 'future work' : 'pending money'}.</Text>
       )}
       {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 12, marginTop: 4 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
-      <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
-        <Btn title={inv.nextFollowUp ? 'Reschedule Follow-up' : 'Set Follow-up'} T={T} onPress={() => setShowFollow(!showFollow)} style={{ flex: 1, minWidth: 150 }} />
-        <Btn title="Mark Followed Up" variant="blue" T={T} onPress={markFollowedUp} style={{ flex: 1, minWidth: 150 }} />
+      <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
+        <TouchableOpacity onPress={() => setShowFollow(!showFollow)} activeOpacity={0.8} style={{ backgroundColor: T.amber + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel={inv.nextFollowUp ? 'Reschedule Follow-up' : 'Set Follow-up'}>
+          <Ionicons name={inv.nextFollowUp ? 'time-outline' : 'alarm-outline'} size={18} color={T.amber} />
+        </TouchableOpacity>
+        <TouchableOpacity onPress={markFollowedUp} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Mark Followed Up">
+          <Ionicons name="checkmark-circle-outline" size={18} color={T.text} />
+        </TouchableOpacity>
       </View>
       {showFollow && (
         <FollowUpEditor T={T} date={fuDate} setDate={setFuDate} note={fuNote} setNote={setFuNote} onSave={saveFollowUp} onCancel={() => setShowFollow(false)} />

@@ -1,4 +1,4 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import {
   AppData,
   Settings,
@@ -28,6 +28,20 @@ export const STORAGE_KEY = 'mybillbook_v1';
 export const GST_RATES_VALUES = GST_RATES;
 export const PAYMENT_METHODS_VALUES = PAYMENT_METHODS;
 
+async function getStorage() {
+  if (Platform.OS === 'web') {
+    // Use browser's localStorage directly on web
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const ls = (globalThis as any)?.localStorage;
+    return {
+      getItem: (key: string) => Promise.resolve(ls?.getItem(key) || null),
+      setItem: (key: string, value: string) => Promise.resolve(ls?.setItem(key, value)),
+    };
+  }
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default;
+  return AsyncStorage;
+}
+
 export const defaultSettings = (): Settings => ({
   businessName: '',
   address: '',
@@ -52,7 +66,8 @@ export const emptyData = (): AppData => ({
 
 export async function loadData(): Promise<AppData> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const storage = await getStorage();
+    const raw = await storage.getItem(STORAGE_KEY);
     if (!raw) return emptyData();
     const parsed = JSON.parse(raw);
     const base = emptyData();
@@ -69,7 +84,8 @@ export async function loadData(): Promise<AppData> {
 }
 
 export async function saveData(data: AppData): Promise<void> {
-  await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  const storage = await getStorage();
+  await storage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
 export const uid = (): string =>

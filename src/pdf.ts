@@ -73,10 +73,12 @@ export function buildInvoiceHtml(invoice: Invoice, settings: Settings): string {
 export async function shareInvoicePdf(invoice: Invoice, settings: Settings): Promise<string> {
   const html = buildInvoiceHtml(invoice, settings);
   const { uri } = await Print.printToFileAsync({ html });
-  const safe = String(invoice.number || 'invoice').replace(/[^A-Za-z0-9\-]/g, '_');
+  const safeCustomer = String(invoice.customerName || 'customer').replace(/[^A-Za-z0-9\- ]/g, '_').trim().replace(/\s+/g, '_');
+  const safeInvoice = String(invoice.number || 'invoice').replace(/[^A-Za-z0-9\-]/g, '_');
+  const filename = `${safeCustomer}-${safeInvoice}.pdf`;
   const ok = await Sharing.isAvailableAsync();
   if (!ok) throw new Error('Sharing is not available on this device.');
-  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Invoice ${invoice.number}`, UTI: 'com.adobe.pdf' });
+  await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: filename, UTI: 'com.adobe.pdf' });
   return uri;
 }
 
