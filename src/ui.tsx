@@ -223,7 +223,6 @@ export interface StatCardProps {
 export function StatCard({ label, value, sub, T, color }: StatCardProps) {
   return (
     <View style={[styles.card, { backgroundColor: T.card, borderColor: T.border, flex: 1 }]}>
-      <View style={[styles.dot, { backgroundColor: color || T.accent }]} />
       <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 }}>
         {label}
       </Text>

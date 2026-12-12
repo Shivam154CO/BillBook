@@ -217,14 +217,14 @@ export default function Dashboard({ data, updateData, T, go }: DashboardProps) {
                 return (
                   <View key={inv.id} style={{ flexDirection: 'column', gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border }}>
                     <TouchableOpacity onPress={() => closeAndGo('invoiceView', { invoiceId: inv.id, openPay: true })} activeOpacity={0.8} style={{ flex: 1 }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <View>
-                          <Text style={{ color: T.text, fontWeight: '700' }}>{inv.customerName}</Text>
-                          <Text style={{ color: T.muted, fontSize: 12 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+                        <View style={{ flex: 1, minWidth: 0 }}>
+                          <Text style={{ color: T.text, fontWeight: '700' }} numberOfLines={1}>{inv.customerName}</Text>
+                          <Text style={{ color: T.muted, fontSize: 11, marginTop: 1 }} numberOfLines={1}>
                             {[inv.number, serviceNameOf(inv), fmtDate(inv.date)].filter(Boolean).join(' \u2022 ')}
                           </Text>
                         </View>
-                        <Text style={{ color: T.amber, fontWeight: '800', fontSize: 15 }}>{inr(pending)} pending</Text>
+                        <Text style={{ color: T.amber, fontWeight: '800', fontSize: 13, flexShrink: 0, marginLeft: 6 }} numberOfLines={1}>{inr(pending)} pending</Text>
                       </View>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => markPaid(inv)} activeOpacity={0.85} style={{ backgroundColor: T.green, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' }}>

@@ -100,6 +100,23 @@ export default function InvoiceForm({ data, updateData, T, go, invoiceId }: Invo
     });
   };
 
+  const handleServiceNameChange = (index: number, v: string) => {
+    updateItem(index, 'name', v);
+    const trimmed = String(v).trim();
+    if (!trimmed) return;
+    const match = data.products.find((p) => String(p.name || '').toLowerCase() === trimmed.toLowerCase());
+    if (match && match.price) {
+      setItems((prev) => {
+        const next = [...prev];
+        // Only auto-fill price if it hasn't been manually set (still 0)
+        if (num(next[index].price) === 0) {
+          next[index] = { ...next[index], price: num(match.price) };
+        }
+        return next;
+      });
+    }
+  };
+
   const save = () => {
     setError('');
     if (!custName.trim()) return setError('Customer name is required.');
@@ -236,7 +253,7 @@ export default function InvoiceForm({ data, updateData, T, go, invoiceId }: Invo
                     <View style={{ flex: 1, minWidth: 160 }}>
                       <ServiceSuggest
                         value={item.name}
-                        onChangeText={(v) => updateItem(index, 'name', v)}
+                        onChangeText={(v) => handleServiceNameChange(index, v)}
                         services={services}
                         T={T}
                         placeholder={`Service ${index + 1}`}
