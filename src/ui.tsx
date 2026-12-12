@@ -17,8 +17,8 @@ export function getTheme(mode: 'light' | 'dark'): ThemeColors {
       accent2: '#2563EB',
       input: '#FFFFFF',
       green: '#059669',
-      amber: '#D97706',
-      red: '#DC2626',
+      amber: '#059669',
+      red: '#059669',
       chip: '#E2E8F0',
       onAccent: '#FFFFFF',
     };
@@ -34,8 +34,8 @@ export function getTheme(mode: 'light' | 'dark'): ThemeColors {
     accent2: '#3B82F6',
     input: '#1E293B',
     green: '#34D399',
-    amber: '#FBBF24',
-    red: '#F87171',
+    amber: '#34D399',
+    red: '#34D399',
     chip: '#334155',
     onAccent: '#0F172A',
   };
@@ -304,7 +304,7 @@ export function ScreenHeader({ title, subtitle, T, onBack, showBack = true }: Sc
         </TouchableOpacity>
       )}
       <View style={{ flex: 1, marginLeft: onBack && showBack ? 8 : 0 }}>
-        <Text style={{ color: T.text, fontSize: 22, fontWeight: '800' }}>{title}</Text>
+        <Text style={{ color: T.text, fontSize: 18, fontWeight: '800' }}>{title}</Text>
         {subtitle && <Text style={{ color: T.muted, fontSize: 13, marginTop: 1 }}>{subtitle}</Text>}
       </View>
     </View>

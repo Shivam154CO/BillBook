@@ -1,12 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, StatusBar, Animated } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, StatusBar, Animated, BackHandler } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { loadData, saveData, emptyData, followUpAttentionCount, getFollowUpItems } from './src/store';
+import { emptyData, followUpAttentionCount, getFollowUpItems } from './src/store';
+import { loadDbData, saveDbData } from './src/database';
 import { buildReminders, scheduleFollowUpReminders } from './src/notifications';
 import { registerBillBookWidgets, refreshBillBookWidgets } from './src/widgetSetup';
 import { getTheme } from './src/ui';
-import { checkAppLock, isPinEnabled } from './src/security';
-import { PinEntryScreen } from './src/PinEntry';
 import Dashboard from './src/Dashboard';
 import InvoiceList from './src/InvoiceList';
 import InvoiceForm from './src/InvoiceForm';
@@ -16,6 +15,7 @@ import { CustomerList, CustomerForm, CustomerDetail } from './src/Customers';
 import { ProductList, ProductForm } from './src/Products';
 import Reports from './src/Reports';
 import Settings from './src/Settings';
+import MoneyTracker from './src/MoneyTracker';
 import { AppData, NavScreen } from './src/types';
 
 const TABS = [
@@ -25,6 +25,7 @@ const TABS = [
   { id: 'products', label: 'Services', icon: 'briefcase-outline' as const, iconActive: 'briefcase' as const },
   { id: 'followups', label: 'Follow', icon: 'notifications-outline' as const, iconActive: 'notifications' as const, badge: true },
   { id: 'settings', label: 'Settings', icon: 'settings-outline' as const, iconActive: 'settings' as const },
+  { id: 'moneyTracker', label: 'Money', icon: 'cash-outline' as const, iconActive: 'cash' as const },
 ];
 
 const TAB_FOR_SCREEN: Record<string, string> = {
@@ -34,20 +35,21 @@ const TAB_FOR_SCREEN: Record<string, string> = {
   products: 'products', productForm: 'products',
   followups: 'followups',
   settings: 'settings',
+  moneyTracker: 'moneyTracker',
 };
 
 export default function App() {
   const [data, setData] = useState<AppData>(emptyData());
   const [loaded, setLoaded] = useState(false);
-  const [appLocked, setAppLocked] = useState(true);
   const [screen, setScreen] = useState<NavScreen>({ name: 'home' });
+  const [history, setHistory] = useState<NavScreen[]>([{ name: 'home' }]);
   const dataRef = useRef<AppData>(data);
   dataRef.current = data;
   const fade = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
     (async () => {
-      const d = await loadData();
+      const d = await loadDbData();
       setData(d);
       setLoaded(true);
       // Register all home-screen widgets
@@ -57,15 +59,8 @@ export default function App() {
         scheduleFollowUpReminders(buildReminders(getFollowUpItems(d.invoices))).catch(() => {});
       }
       refreshBillBookWidgets(d).catch(() => {});
-      // Check if app should be locked
-      const { locked } = await checkAppLock();
-      setAppLocked(locked);
     })();
   }, []);
-
-  const handleUnlock = () => {
-    setAppLocked(false);
-  };
 
   const screenKey = `${screen.name}-${screen.invoiceId || ''}-${screen.customerId || ''}-${screen.workCustomerId || ''}-${screen.focusFrom || ''}`;
   useEffect(() => {
@@ -77,13 +72,34 @@ export default function App() {
     setData((prev) => {
       const draft = JSON.parse(JSON.stringify(prev));
       mutator(draft);
-      saveData(draft).catch(() => {});
+      saveDbData(draft).catch(() => {});
       refreshBillBookWidgets(draft).catch(() => {});
       return draft;
     });
   };
 
-  const go = (name: string, params: Record<string, unknown> = {}) => setScreen({ name, ...params } as NavScreen);
+  const go = (name: string, params: Record<string, unknown> = {}) => {
+    const next = { name, ...params } as NavScreen;
+    setScreen(next);
+    setHistory((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.name === name && JSON.stringify(last) === JSON.stringify(next)) return prev;
+      return [...prev, next];
+    });
+  };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (history.length > 1) {
+        const prev = history.slice(0, -1);
+        setHistory(prev);
+        setScreen(prev[prev.length - 1]);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [history]);
   const themeMode = data.settings?.theme || 'dark';
   const T = getTheme(themeMode);
   const activeTab = TAB_FOR_SCREEN[screen.name] || 'home';
@@ -103,12 +119,6 @@ export default function App() {
     );
   }
 
-  if (appLocked) {
-    return (
-      <PinEntryScreen T={T} onUnlock={handleUnlock} />
-    );
-  }
-
   const common = { data, updateData, T, go };
 
   let body: React.ReactNode = null;
@@ -117,7 +127,7 @@ export default function App() {
     case 'invoiceForm': body = <InvoiceForm {...common} invoiceId={screen.invoiceId as string | undefined} />; break;
     case 'invoiceView': body = <InvoiceView {...common} invoiceId={screen.invoiceId as string} openPay={screen.openPay} openFollow={screen.openFollow} />; break;
     case 'customers': body = <CustomerList {...common} />; break;
-    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} workCustomerId={screen.workCustomerId as string | undefined} prefillService={screen.prefillService} />; break;
+    case 'customerForm': body = <CustomerForm {...common} customerId={screen.customerId as string | undefined} workCustomerId={screen.workCustomerId as string | undefined} prefillService={screen.prefillService} prefillServicePrice={screen.prefillServicePrice as number | undefined} />; break;
     case 'customerDetail': body = <CustomerDetail {...common} customerId={screen.customerId as string} />; break;
     case 'products': body = <ProductList {...common} />; break;
     case 'productForm': body = <ProductForm {...common} productId={screen.productId as string | undefined} />; break;
@@ -128,6 +138,7 @@ export default function App() {
         <Settings {...common} setThemeMode={setThemeMode} />
       </View>
     ); break;
+    case 'moneyTracker': body = <MoneyTracker {...common} />; break;
     case 'home':
     default: body = <Dashboard {...common} />; break;
   }

@@ -22,6 +22,7 @@ import {
   DATE_FILTERS,
   PAYMENT_METHODS,
   GST_RATES,
+  MoneyTransaction,
 } from './types';
 
 export const STORAGE_KEY = 'mybillbook_v1';
@@ -62,6 +63,7 @@ export const emptyData = (): AppData => ({
   customers: [],
   products: [],
   invoices: [],
+  transactions: [],
 });
 
 export async function loadData(): Promise<AppData> {
@@ -77,6 +79,7 @@ export async function loadData(): Promise<AppData> {
       customers: Array.isArray(parsed.customers) ? parsed.customers : [],
       products: Array.isArray(parsed.products) ? parsed.products : [],
       invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+      transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
     };
   } catch {
     return emptyData();
@@ -544,4 +547,33 @@ export function getFollowUpItems(invoices: Invoice[]): FollowUpItem[] {
 /** Count of follow-ups needing attention now (drives the navbar bell badge). */
 export function followUpAttentionCount(invoices: Invoice[]): number {
   return getFollowUpItems(invoices).filter((i) => i.attention).length;
+}
+
+/** Append a money transaction to the draft and return it. */
+export function recordTransaction(draft: AppData, tx: Omit<MoneyTransaction, 'id'>): MoneyTransaction {
+  const transaction: MoneyTransaction = { ...tx, id: uid() };
+  draft.transactions = [...(draft.transactions || []), transaction];
+  return transaction;
+}
+
+/** Totals for a customer's QR money tracker: credit, debit, net balance. */
+export function moneyTrackerTotals(transactions: MoneyTransaction[], customerId?: string): {
+  credit: number;
+  debit: number;
+  balance: number;
+} {
+  const list = (transactions || []).filter((t) => !customerId || t.customerId === customerId);
+  const credit = round2(list.filter((t) => t.type === 'credit').reduce((s, t) => s + num(t.amount), 0));
+  const debit = round2(list.filter((t) => t.type === 'debit').reduce((s, t) => s + num(t.amount), 0));
+  return { credit, debit, balance: round2(credit - debit) };
+}
+
+/** All QR labels used in transactions, for the tracker filter chips. */
+export function qrLabels(transactions: MoneyTransaction[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  (transactions || []).forEach((t) => {
+    if (t.qrLabel && !seen.has(t.qrLabel)) { seen.add(t.qrLabel); out.push(t.qrLabel); }
+  });
+  return out;
 }

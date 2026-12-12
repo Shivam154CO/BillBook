@@ -29,7 +29,7 @@ export function ProductList({ data, updateData, T, go }: ProductListProps) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
-        <Text style={{ color: T.text, fontSize: 24, fontWeight: '800' }}>Services</Text>
+        <Text style={{ color: T.text, fontSize: 18, fontWeight: '800' }}>Services</Text>
         <Text style={{ color: T.muted, marginBottom: 12 }}>Your usual service types</Text>
         <TextInput
           value={q}
@@ -53,7 +53,7 @@ export function ProductList({ data, updateData, T, go }: ProductListProps) {
                 {p.price > 0 ? <Text style={{ color: T.accent, fontWeight: '800' }}>{inr(p.price)}</Text> : null}
               </View>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
-                <TouchableOpacity onPress={() => go('customerForm', { prefillService: p.name })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Use for Customer">
+                <TouchableOpacity onPress={() => go('customerForm', { prefillService: p.name, prefillServicePrice: p.price })} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Use for Customer">
                   <Ionicons name="person-add-outline" size={17} color={T.accent} />
                 </TouchableOpacity>
                 <TouchableOpacity onPress={() => go('productForm', { productId: p.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Edit Service">

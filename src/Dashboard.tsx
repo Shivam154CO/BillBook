@@ -61,7 +61,7 @@ export default function Dashboard({ data, updateData, T, go }: DashboardProps) {
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: T.accent, fontSize: 12, fontWeight: '800', letterSpacing: 1.5 }}>MY BILLBOOK</Text>
-          <Text style={{ color: T.text, fontSize: 26, fontWeight: '800', marginTop: 2 }}>{s.businessName || 'My Business'}</Text>
+          <Text style={{ color: T.text, fontSize: 20, fontWeight: '800', marginTop: 2 }}>{s.businessName || 'My Business'}</Text>
           <Text style={{ color: T.muted, marginBottom: 16 }}>
             {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </Text>
@@ -215,14 +215,19 @@ export default function Dashboard({ data, updateData, T, go }: DashboardProps) {
               pendingInvoices.map((inv) => {
                 const pending = calcInvoice(inv).pending;
                 return (
-                  <View key={inv.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border }}>
+                  <View key={inv.id} style={{ flexDirection: 'column', gap: 6, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: T.border }}>
                     <TouchableOpacity onPress={() => closeAndGo('invoiceView', { invoiceId: inv.id, openPay: true })} activeOpacity={0.8} style={{ flex: 1 }}>
-                      <Text style={{ color: T.text, fontWeight: '700' }}>{inv.customerName}</Text>
-                      <Text style={{ color: T.muted, fontSize: 12 }}>
-                        {[serviceNameOf(inv), fmtDate(inv.date)].filter(Boolean).join(' • ')} • <Text style={{ color: T.amber, fontWeight: '800' }}>{inr(pending)} pending</Text>
-                      </Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                        <View>
+                          <Text style={{ color: T.text, fontWeight: '700' }}>{inv.customerName}</Text>
+                          <Text style={{ color: T.muted, fontSize: 12 }}>
+                            {[inv.number, serviceNameOf(inv), fmtDate(inv.date)].filter(Boolean).join(' \u2022 ')}
+                          </Text>
+                        </View>
+                        <Text style={{ color: T.amber, fontWeight: '800', fontSize: 15 }}>{inr(pending)} pending</Text>
+                      </View>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => markPaid(inv)} activeOpacity={0.85} style={{ backgroundColor: T.green, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
+                    <TouchableOpacity onPress={() => markPaid(inv)} activeOpacity={0.85} style={{ backgroundColor: T.green, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignSelf: 'flex-start' }}>
                       <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 12 }}>Mark Paid</Text>
                     </TouchableOpacity>
                   </View>

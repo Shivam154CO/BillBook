@@ -221,18 +221,30 @@ export default function FollowUps({ data, updateData, T, go }: FollowUpsProps) {
           return (
             <View key={inv.id} style={{ backgroundColor: T.card, borderColor: item.overdue ? T.red : T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 10 }}>
               <TouchableOpacity onPress={() => go('invoiceView', { invoiceId: inv.id })} activeOpacity={0.8}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                  <Text style={{ color: T.text, fontWeight: '700', fontSize: 16, flex: 1 }}>{inv.customerName}</Text>
-                  <Text style={{ color: st.color, fontWeight: '700', fontSize: 12 }}>{st.text}</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={{ color: T.text, fontWeight: '700', fontSize: 15 }}>{inv.customerName}</Text>
+                      <Text style={{ color: st.color, fontWeight: '800', fontSize: 12 }}>{st.text}</Text>
+                    </View>
+                    <Text style={{ color: T.muted, fontSize: 11, marginTop: 2 }}>
+                      {[serviceNameOf(inv), inv.number ? `Invoice ${inv.number}` : ''].filter(Boolean).join(' \u2022 ')}
+                    </Text>
+                    <Text style={{ color: T.muted, fontSize: 11, marginTop: 1 }}>
+                      {fmtDate(inv.date)}{inv.customerMobile ? ` • ${inv.customerMobile}` : ''}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end', minWidth: 110 }}>
+                    <Text style={{ color: T.amber, fontWeight: '800', fontSize: 16 }}>
+                      Pending {inr(c.pending)}
+                    </Text>
+                    <Text style={{ color: T.muted, fontSize: 10, marginTop: 1 }}>
+                      Total {inr(c.grand)} • Paid {inr(c.paid)}
+                    </Text>
+                  </View>
                 </View>
-                <Text style={{ color: T.muted, fontSize: 12, marginTop: 3 }}>
-                  {[serviceNameOf(inv), inv.number, fmtDate(inv.date), inv.customerMobile].filter(Boolean).join(' • ')}
-                </Text>
-                <Text style={{ color: T.muted, fontSize: 12, marginTop: 8 }}>
-                  Total {inr(c.grand)} • Paid {inr(c.paid)} • <Text style={{ color: T.amber, fontWeight: '800' }}>Pending {inr(c.pending)}</Text>
-                </Text>
                 {inv.followUpNote ? <Text style={{ color: T.muted, fontSize: 12, marginTop: 6 }}>Discussion: {inv.followUpNote}</Text> : null}
-                {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 12 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
+                {inv.lastFollowUp ? <Text style={{ color: T.muted, fontSize: 11, marginTop: 4 }}>Last follow-up: {fmtDate(inv.lastFollowUp)}</Text> : null}
               </TouchableOpacity>
               <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginTop: 8 }}>
                 <TouchableOpacity onPress={() => call(inv)} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, padding: 7 }} accessible accessibilityLabel="Call Customer">

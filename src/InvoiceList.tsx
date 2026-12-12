@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { calcInvoice, fmtDate, todayISO, uid, inr, isFutureWork, serviceNameOf, normalizeMobile } from './store';
+import { calcInvoice, fmtDate, todayISO, uid, inr, isFutureWork, serviceNameOf, normalizeMobile, dashboardStats, topCustomers } from './store';
 import { Btn, StatusBadge, Empty, Chips, ThemeColors } from './ui';
 import { AppData, Invoice, ScreenName } from './types';
+import { shareReportPdf } from './pdf';
 
 const STATUS_FILTERS = ['All', 'Paid', 'Partially Paid', 'Unpaid', 'Future Work'];
 
@@ -22,6 +23,8 @@ export default function InvoiceList({ data, updateData, T, go, focusFrom, focusT
   const [focus, setFocus] = useState<{ from: string; to: string } | null>(
     focusFrom && focusTo ? { from: focusFrom, to: focusTo } : null
   );
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
 
   const filtered = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -82,6 +85,23 @@ export default function InvoiceList({ data, updateData, T, go, focusFrom, focusT
     Linking.openURL(`https://wa.me/91${digits}?text=${encodeURIComponent(text)}`).catch(() => Alert.alert('Could not open WhatsApp', 'WhatsApp could not be opened on this device.'));
   };
 
+  const exportAllBillsPdf = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      const bills = [...data.invoices].filter((i) => !isFutureWork(i));
+      if (bills.length === 0) return Alert.alert('No bills', 'There are no bills to export.');
+      const stats = dashboardStats(bills);
+      const top = topCustomers(bills, 10);
+      const d = new Date().toISOString().slice(0, 10);
+      await shareReportPdf(`All Customer Bills — ${d}`, `All bills (${bills.length})`, bills, stats, top);
+      setMsg(`Exported ${bills.length} bill(s) to PDF.`);
+    } catch (e) {
+      setMsg(`Export failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    setBusy(false);
+  };
+
   // Tap the Paid/Unpaid badge (or amount) to update the money right from the list.
   const quickActions = (inv: Invoice) => {
     if (isFutureWork(inv)) {
@@ -110,7 +130,7 @@ export default function InvoiceList({ data, updateData, T, go, focusFrom, focusT
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
-        <Text style={{ color: T.text, fontSize: 24, fontWeight: '800', marginBottom: 2 }}>Invoices</Text>
+        <Text style={{ color: T.text, fontSize: 18, fontWeight: '800', marginBottom: 2 }}>Invoices</Text>
         <Text style={{ color: T.muted, marginBottom: 12 }}>
           {filtered.length} record(s){futureCount > 0 ? ` • ${futureCount} future work(s) pending` : ''}
         </Text>
@@ -129,6 +149,16 @@ export default function InvoiceList({ data, updateData, T, go, focusFrom, focusT
             </Text>
           </TouchableOpacity>
         )}
+
+        {msg && (
+          <View style={{ backgroundColor: T.green + '22', borderColor: T.green, borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12 }}>
+            <Text style={{ color: T.text }}>{msg}</Text>
+          </View>
+        )}
+
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
+          <Btn title={busy ? 'Working...' : 'Export All Bills PDF'} T={T} variant="outline" disabled={busy} onPress={exportAllBillsPdf} style={{ flex: 1, minWidth: 150 }} />
+        </View>
 
         {filtered.length === 0 ? (
           <Empty

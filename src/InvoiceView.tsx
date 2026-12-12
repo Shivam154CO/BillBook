@@ -1,12 +1,15 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { calcInvoice, fmtDate, inr, num, todayISO, uid, isFutureWork, serviceNameOf, addDaysISO, parseISODate } from './store';
 import { shareInvoicePdf, printInvoicePdf, previewInvoicePdf } from './pdf';
 import { FollowUpEditor } from './FollowUps';
 import { buildReminders, scheduleFollowUpReminders } from './notifications';
 import { Btn, Field, Chips, ScreenHeader, StatusBadge, Row, ThemeColors } from './ui';
-import { AppData, Invoice, ScreenName } from './types';
+import { AppData, Invoice, ScreenName, Attachment } from './types';
 import { PAYMENT_METHODS_VALUES } from './store';
 
 interface InvoiceViewProps {
@@ -31,6 +34,7 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
   const [fuNote, setFuNote] = useState(inv?.followUpNote || '');
   const [busy, setBusy] = useState(false);
   const [pdfMsg, setPdfMsg] = useState('');
+  const [attachments, setAttachments] = useState<Attachment[]>(inv?.attachments || []);
 
   if (!inv) {
     return (
@@ -169,6 +173,62 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
       { text: 'Cancel', style: 'cancel' },
       { text: 'Remove', style: 'destructive', onPress: () => updateData((d) => { const t = d.invoices.find((x) => x.id === inv.id); if (t) t.payments = (t.payments || []).filter((x) => x.id !== p.id); }) },
     ]);
+
+  const pickAttachment = async () => {
+    Alert.alert('Attach file', 'Choose image or document to attach to this work.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Image', onPress: async () => {
+        try {
+          const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (perm.granted !== true) return Alert.alert('Permission needed', 'Allow photo access to attach an image.');
+          const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, quality: 0.7, base64: false });
+          if (res.canceled || !res.assets?.[0]) return;
+          const a = res.assets[0];
+          const uri = a.uri || '';
+          const name = a.fileName || `image-${todayISO()}.jpg`;
+          saveAttachment({ uri, type: 'image', name });
+        } catch (e) {
+          Alert.alert('Attach failed', e instanceof Error ? e.message : String(e));
+        }
+      } },
+      { text: 'Document / PDF', onPress: async () => {
+        try {
+          const res = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+          if (res.canceled || !res.assets?.[0]) return;
+          const a = res.assets[0] as any;
+          await FileSystem.copyAsync({ from: a.uri, to: `${FileSystem.cacheDirectory}${a.fileName || 'doc'}` });
+          const uri = `${FileSystem.cacheDirectory}${a.fileName || 'doc'}`;
+          const name = a.fileName || `doc-${todayISO()}`;
+          saveAttachment({ uri, type: 'document', name });
+        } catch (e) {
+          Alert.alert('Attach failed', e instanceof Error ? e.message : String(e));
+        }
+      } },
+    ]);
+  };
+
+  const saveAttachment = (att: { uri: string; type: Attachment['type']; name: string }) => {
+    updateData((d) => {
+      const t = d.invoices.find((x) => x.id === inv.id);
+      if (!t) return;
+      t.attachments = t.attachments || [];
+      t.attachments.push({ id: uid(), ...att, addedAt: todayISO() });
+    });
+    setAttachments((prev) => [...prev, { id: uid(), ...att, addedAt: todayISO() }]);
+  };
+
+  const removeAttachment = (id: string) => {
+    Alert.alert('Remove attachment?', 'Delete this attached file from the work record.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => {
+        updateData((d) => {
+          const t = d.invoices.find((x) => x.id === inv.id);
+          if (t) t.attachments = (t.attachments || []).filter((x) => x.id !== id);
+        });
+        setAttachments((prev) => prev.filter((x) => x.id !== id));
+      } },
+    ]);
+  };
 
   const delInvoice = () =>
     Alert.alert(
@@ -331,6 +391,31 @@ export default function InvoiceView({ data, updateData, T, go, invoiceId, openPa
               <Btn title="Cancel" variant="outline" T={T} onPress={() => setShowPay(false)} style={{ flex: 1, minWidth: 140 }} />
             </View>
           </View>
+        )}
+      </View>
+
+      <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginTop: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={{ color: T.text, fontWeight: '800' }}>Attachments ({attachments.length})</Text>
+          <TouchableOpacity onPress={pickAttachment} activeOpacity={0.8} style={{ backgroundColor: T.accent + '26', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Ionicons name="add" size={15} color={T.accent} />
+            <Text style={{ color: T.accent, fontSize: 12, fontWeight: '700' }}>Attach</Text>
+          </TouchableOpacity>
+        </View>
+        {attachments.length === 0 ? (
+          <Text style={{ color: T.muted, fontSize: 12 }}>No attachments yet. Attach images or PDFs to this work.</Text>
+        ) : (
+          attachments.map((a) => (
+            <View key={a.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: T.border }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Ionicons name={a.type === 'image' ? 'image-outline' : 'document-outline'} size={16} color={a.type === 'image' ? T.green : T.accent} />
+                <Text style={{ color: T.text, fontSize: 12, fontWeight: '600' }}>{a.name}</Text>
+              </View>
+              <TouchableOpacity onPress={() => removeAttachment(a.id)} activeOpacity={0.8} style={{ padding: 4 }}>
+                <Ionicons name="trash-outline" size={15} color={T.muted} />
+              </TouchableOpacity>
+            </View>
+          ))
         )}
       </View>
 

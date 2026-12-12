@@ -42,6 +42,26 @@ export interface Payment {
   note: string;
 }
 
+export interface Attachment {
+  id: string;
+  uri: string;
+  type: 'image' | 'document';
+  name: string;
+  addedAt: string;
+}
+
+export interface MoneyTransaction {
+  id: string;
+  customerId: string;
+  customerName: string;
+  qrLabel: string;
+  type: 'credit' | 'debit';
+  amount: number;
+  date: string;
+  note?: string;
+  invoiceId?: string;
+}
+
 export interface InvoiceItem {
   id: string;
   name: string;
@@ -79,6 +99,8 @@ export interface Invoice {
   lastFollowUp?: string;
   /** Work completion status. */
   workStatus?: 'pending' | 'in_progress' | 'completed';
+  /** Attachments (images/PDFs) linked to this work/invoice. */
+  attachments?: Attachment[];
 }
 
 export interface AppData {
@@ -87,6 +109,7 @@ export interface AppData {
   customers: Customer[];
   products: Product[];
   invoices: Invoice[];
+  transactions: MoneyTransaction[];
   security?: {
     pinEnabled: boolean;
     pinHash: string;
@@ -178,7 +201,8 @@ export type ScreenName =
   | 'productForm'
   | 'reports'
   | 'followups'
-  | 'settings';
+  | 'settings'
+  | 'moneyTracker';
 
 export interface NavScreen {
   name: ScreenName;
@@ -196,6 +220,8 @@ export interface NavScreen {
   focusTo?: string;
   /** Prefill the service type when adding a customer (from Services list "Use"). */
   prefillService?: string;
+  /** Prefill the default price for the prefilled service (from Services list "Use"). */
+  prefillServicePrice?: number;
 }
 
 export interface DayReport {

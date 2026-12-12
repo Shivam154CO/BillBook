@@ -1,10 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput, Linking } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Alert, TextInput, Linking, Platform } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as Contacts from 'expo-contacts';
+import * as Sharing from 'expo-sharing';
+import * as FileSystem from 'expo-file-system/legacy';
 import { customerTotals, calcInvoice, calcItem, fmtDate, inr, uid, num, todayISO, nextInvoiceNumber, pastServiceTypes, serviceNameOf, isFutureWork, upsertCustomer, normalizeMobile, rememberService, round2 } from './store';
-import { Btn, Field, ScreenHeader, Empty, Row, StatusBadge, ServiceSuggest, ThemeColors } from './ui';
+import { Btn, Field, Chips, ScreenHeader, Empty, Row, StatusBadge, ServiceSuggest, ThemeColors } from './ui';
 import { AppData, Customer, ScreenName } from './types';
+
+const ShivamQR = require('../assets/ShivamQR.jpeg');
+const SurajQR = require('../assets/SurajQR.jpeg');
+
+const QR_FOR_CUSTOMER: Record<string, { image: any; label: string }> = {
+  shivam: { image: ShivamQR, label: "Shivam's QR" },
+  suraj: { image: SurajQR, label: "Suraj's QR" },
+};
 
 interface CustomerListProps {
   data: AppData;
@@ -15,18 +25,30 @@ interface CustomerListProps {
 
 export function CustomerList({ data, updateData, T, go }: CustomerListProps) {
   const [q, setQ] = useState('');
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | 'month' | 'year'>('all');
+  const [moneyFilter, setMoneyFilter] = useState<'all' | 'pending' | 'paid'>('all');
+  const today = todayISO();
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+
   const list = useMemo(() => {
     const query = q.trim().toLowerCase();
     return data.customers
-      .filter((c) => {
-        if (!query) return true;
-        if (c.name.toLowerCase().includes(query) || (c.mobile || '').includes(query)) return true;
-        return data.invoices.some(
-          (i) => i.customerId === c.id && serviceNameOf(i).toLowerCase().includes(query)
-        );
+      .map((c) => ({ c, t: customerTotals(data.invoices, c.id) }))
+      .filter(({ c, t }) => {
+        if (query && !c.name.toLowerCase().includes(query) && !(c.mobile || '').includes(query)) return false;
+        const mine = data.invoices.filter((i) => i.customerId === c.id);
+        const latest = [...mine].sort((a, b) => String(b.date).localeCompare(String(a.date)))[0];
+        if (dateFilter === 'today' && latest?.date !== today) return false;
+        if (dateFilter === 'month' && !(latest?.date || '').startsWith(today.slice(0, 7))) return false;
+        if (dateFilter === 'year' && !(latest?.date || '').startsWith(today.slice(0, 4))) return false;
+        if (moneyFilter === 'pending' && t.outstanding <= 0) return false;
+        if (moneyFilter === 'paid' && (t.outstanding > 0 || t.purchases <= 0)) return false;
+        return true;
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [data.customers, data.invoices, q]);
+      .sort((a, b) => a.c.name.localeCompare(b.c.name))
+      .map(({ c }) => c);
+  }, [data.customers, data.invoices, q, dateFilter, moneyFilter, today, monthStart, yearStart]);
 
   const del = (c: Customer) => {
     const t = customerTotals(data.invoices, c.id);
@@ -46,13 +68,18 @@ export function CustomerList({ data, updateData, T, go }: CustomerListProps) {
   return (
     <View style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 110 }} showsVerticalScrollIndicator={false}>
-        <Text style={{ color: T.text, fontSize: 24, fontWeight: '800' }}>Customers</Text>
+        <Text style={{ color: T.text, fontSize: 18, fontWeight: '800' }}>Customers</Text>
         <Text style={{ color: T.muted, marginBottom: 12 }}>{data.customers.length} Saved Customers</Text>
         <TextInput
           value={q}
           onChangeText={setQ}
           style={{ backgroundColor: T.input, borderColor: T.border, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, paddingVertical: 11, color: T.text, fontSize: 15, marginBottom: 12 }}
         />
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.5, marginRight: 6, alignSelf: 'center' }}>Filter by</Text>
+          <Chips options={['All', 'Today', 'This Month', 'This Year']} selected={dateFilter === 'all' ? 'All' : dateFilter === 'today' ? 'Today' : dateFilter === 'month' ? 'This Month' : 'This Year'} onSelect={(v) => setDateFilter(v === 'All' ? 'all' : v === 'Today' ? 'today' : v === 'This Month' ? 'month' : 'year')} T={T} />
+          <Chips options={['All', 'Has Pending', 'Paid Fully']} selected={moneyFilter === 'all' ? 'All' : moneyFilter === 'pending' ? 'Has Pending' : 'Paid Fully'} onSelect={(v) => setMoneyFilter(v === 'All' ? 'all' : v === 'Has Pending' ? 'pending' : 'paid')} T={T} />
+        </View>
         {list.length === 0 ? (
           <Empty
             title="No customers yet"
@@ -117,6 +144,7 @@ interface CustomerFormProps {
   customerId?: string;
   workCustomerId?: string;
   prefillService?: string;
+  prefillServicePrice?: number;
 }
 
 interface InvoiceItem {
@@ -130,7 +158,7 @@ interface InvoiceItem {
 
 const roundAmt = (v: string | number) => Math.round(num(v) * 100) / 100;
 
-export function CustomerForm({ data, updateData, T, go, customerId, workCustomerId, prefillService }: CustomerFormProps) {
+export function CustomerForm({ data, updateData, T, go, customerId, workCustomerId, prefillService, prefillServicePrice }: CustomerFormProps) {
   const existing = customerId ? data.customers.find((c) => c.id === customerId) : null;
   const prefill = !existing && workCustomerId ? data.customers.find((c) => c.id === workCustomerId) : null;
   const [name, setName] = useState(existing?.name || prefill?.name || '');
@@ -157,13 +185,14 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
         // Fallback to serviceType
         return [{ id: uid(), name: latestInvoice.serviceType || '', qty: 1, price: 0, discount: 0, gst: 0 }];
       }
-      return [{ id: uid(), name: prefillService || '', qty: 1, price: 0, discount: 0, gst: 0 }];
+      return [{ id: uid(), name: prefillService || '', qty: 1, price: num(prefillServicePrice) || 0, discount: 0, gst: 0 }];
     }
-    return [{ id: uid(), name: prefillService || '', qty: 1, price: 0, discount: 0, gst: 0 }];
+    return [{ id: uid(), name: prefillService || '', qty: 1, price: num(prefillServicePrice) || 0, discount: 0, gst: 0 }];
   });
   const [mode, setMode] = useState<'today' | 'future'>('today');
   const [note, setNote] = useState('');
   const [showAllServices, setShowAllServices] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState('');
 
   const services = useMemo(() => pastServiceTypes(data), [data]);
@@ -274,34 +303,38 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
   };
 
   const addItem = () => {
-    setItems((prev) => [...prev, { id: uid(), name: '', qty: 1, price: 0, discount: 0, gst: 0 }]);
+    setItems((prev) => [{ id: uid(), name: '', qty: 1, price: 0, discount: 0, gst: 0 }, ...prev]);
   };
 
   const pickContact = async () => {
-    const { status } = await Contacts.requestPermissionsAsync();
-    if (status !== 'granted') return Alert.alert('Permission needed', 'Allow contacts access to pick a phone number.');
-    const data = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
-    if (data.data.length === 0) return Alert.alert('No contacts', 'No contacts found on this device.');
+    try {
+      const { status } = await Contacts.requestPermissionsAsync();
+      if (status !== 'granted') return Alert.alert('Permission needed', 'Allow contacts access to pick a phone number.');
+      const data = await Contacts.getContactsAsync({ fields: [Contacts.Fields.PhoneNumbers, Contacts.Fields.Name] });
+      if (data.data.length === 0) return Alert.alert('No contacts', 'No contacts found on this device.');
     
-    // Filter contacts with phone numbers and sort by name
-    const contactsWithPhone = data.data
-      .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0)
-      .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      // Filter contacts with phone numbers and sort by name
+      const contactsWithPhone = data.data
+        .filter((c) => c.phoneNumbers && c.phoneNumbers.length > 0)
+        .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     
-    if (contactsWithPhone.length === 0) return Alert.alert('No phone numbers', 'No contacts with phone numbers found.');
+      if (contactsWithPhone.length === 0) return Alert.alert('No phone numbers', 'No contacts with phone numbers found.');
     
-    Alert.alert('Select Contact', 'Choose a contact to fill name and mobile', [
-      { text: 'Cancel', style: 'cancel' },
-      ...contactsWithPhone.slice(0, 20).map((c) => ({
-        text: `${c.name || 'Unknown'} — ${c.phoneNumbers?.[0]?.number || ''}`,
-        onPress: () => {
-          if (c.phoneNumbers?.[0]?.number) {
-            setMobile(c.phoneNumbers[0].number);
-            if (c.name) setName(c.name);
-          }
-        },
-      })),
-    ]);
+      Alert.alert('Select Contact', 'Choose a contact to fill name and mobile', [
+        { text: 'Cancel', style: 'cancel' },
+        ...contactsWithPhone.slice(0, 20).map((c) => ({
+          text: `${c.name || 'Unknown'} — ${c.phoneNumbers?.[0]?.number || ''}`,
+          onPress: () => {
+            if (c.phoneNumbers?.[0]?.number) {
+              setMobile(c.phoneNumbers[0].number);
+              if (c.name) setName(c.name);
+            }
+          },
+        })),
+      ]);
+    } catch (e) {
+      Alert.alert('Contacts error', `Could not read contacts: ${e instanceof Error ? e.message : String(e)}`);
+    }
   };
 
   const copyPreviousServices = () => {
@@ -396,7 +429,12 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
 
       <View style={{ backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <Text style={{ color: T.text, fontWeight: '800' }}>Services</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ color: T.text, fontWeight: '800' }}>Services</Text>
+            <TouchableOpacity onPress={() => setShowAdvanced(!showAdvanced)} activeOpacity={0.8} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: T.border }}>
+              <Text style={{ color: T.accent, fontSize: 11, fontWeight: '700' }}>{showAdvanced ? 'Less' : 'Advanced'}</Text>
+            </TouchableOpacity>
+          </View>
           <View style={{ flexDirection: 'row', gap: 6 }}>
             {isAddingWorkForExisting && (
               <TouchableOpacity onPress={copyPreviousServices} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -435,14 +473,16 @@ export function CustomerForm({ data, updateData, T, go, customerId, workCustomer
                       <Field label="Price (₹)" value={item.price} onChangeText={(v) => updateItem(index, 'price', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
                     </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <View style={{ flex: 1, minWidth: 100 }}>
-                      <Field label="Discount %" value={item.discount} onChangeText={(v) => updateItem(index, 'discount', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                  {showAdvanced && (
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <View style={{ flex: 1, minWidth: 100 }}>
+                        <Field label="Discount %" value={item.discount} onChangeText={(v) => updateItem(index, 'discount', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 100 }}>
+                        <Field label="GST %" value={item.gst} onChangeText={(v) => updateItem(index, 'gst', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
+                      </View>
                     </View>
-                    <View style={{ flex: 1, minWidth: 100 }}>
-                      <Field label="GST %" value={item.gst} onChangeText={(v) => updateItem(index, 'gst', v)} T={T} keyboardType="decimal-pad" placeholder="0" />
-                    </View>
-                  </View>
+                  )}
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 }}>
                     <Text style={{ color: T.accent, fontSize: 13, fontWeight: '700' }}>
                       Line Total: {inr(calcItem(item).amount)}
@@ -514,12 +554,30 @@ export function CustomerDetail({ data, updateData, T, go, customerId }: { data: 
       x.nextFollowUp = '';
     });
   };
+
+  const shareQr = async () => {
+    try {
+      const key = String(c.name || '').toLowerCase();
+      const qr = QR_FOR_CUSTOMER[key];
+      if (!qr) return Alert.alert('No QR found', `No QR image configured for ${c.name}.`);
+      const source = qr.image;
+      const uri = source.uri || source;
+      const ext = uri.endsWith('.jpeg') || uri.endsWith('.jpg') ? '.jpg' : '.png';
+      const fileName = `${FileSystem.cacheDirectory}${String(c.name || 'customer').replace(/[^A-Za-z0-9 ]/g, '_').trim().replace(/\s+/g, '_')}-qr${ext}`;
+      await FileSystem.copyAsync({ from: uri, to: fileName });
+      const ok = await Sharing.isAvailableAsync();
+      if (!ok) throw new Error('Sharing is not available on this device.');
+      await Sharing.shareAsync(fileName, { mimeType: 'image/jpeg', dialogTitle: `${c.name}\u2019s QR (${qr.label})` });
+    } catch (e) {
+      Alert.alert('QR share failed', e instanceof Error ? e.message : String(e));
+    }
+  };
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
       <ScreenHeader title={c.name} subtitle={c.mobile || undefined} T={T} onBack={() => go('customers', {})} />
       <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10, flexWrap: 'wrap' }}>
         <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
-          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>TOTAL PURCHASES</Text>
+          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>TOTAL AMOUNT</Text>
           <Text style={{ color: T.text, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(t.purchases)}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
@@ -527,7 +585,7 @@ export function CustomerDetail({ data, updateData, T, go, customerId }: { data: 
           <Text style={{ color: T.green, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(totalPaid)}</Text>
         </View>
         <View style={{ flex: 1, minWidth: 100, backgroundColor: T.card, borderColor: T.border, borderWidth: 1, borderRadius: 16, padding: 14 }}>
-          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>OUTSTANDING</Text>
+          <Text style={{ color: T.muted, fontSize: 11, fontWeight: '700' }}>PENDING</Text>
           <Text style={{ color: t.outstanding > 0 ? T.amber : T.green, fontSize: 17, fontWeight: '800', marginTop: 4 }}>{inr(t.outstanding)}</Text>
         </View>
       </View>
@@ -546,6 +604,11 @@ export function CustomerDetail({ data, updateData, T, go, customerId }: { data: 
         <TouchableOpacity onPress={() => go('customerForm', { customerId: c.id })} activeOpacity={0.8} style={{ backgroundColor: T.chip, borderColor: T.border, borderWidth: 1, borderRadius: 10, padding: 10 }} accessible accessibilityLabel="Edit Customer">
           <Ionicons name="create-outline" size={20} color={T.text} />
         </TouchableOpacity>
+        {c.mobile && (
+          <TouchableOpacity onPress={shareQr} activeOpacity={0.8} style={{ backgroundColor: T.accent2 + '26', borderRadius: 10, padding: 10 }} accessible accessibilityLabel="Share QR">
+            <Ionicons name="qr-code-outline" size={20} color={T.accent2} />
+          </TouchableOpacity>
+        )}
       </View>
 
       {futures.length > 0 && (
@@ -575,7 +638,7 @@ export function CustomerDetail({ data, updateData, T, go, customerId }: { data: 
       )}
 
       <View style={{ marginTop: 18 }}>
-        <ScreenHeader title="Complete History — Work, Services & Payments" T={T} />
+        <ScreenHeader title="Services" T={T} />
         {allRecords.length === 0 ? (
           <Empty title="No history yet" msg={`Add work for ${c.name} — the invoice is created right away.`} T={T} actionTitle="Add Work / Invoice" onAction={() => go('customerForm', { workCustomerId: c.id })} />
         ) : (

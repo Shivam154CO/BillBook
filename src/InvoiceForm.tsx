@@ -84,7 +84,7 @@ export default function InvoiceForm({ data, updateData, T, go, invoiceId }: Invo
   };
 
   const addItem = () => {
-    setItems((prev) => [...prev, { id: uid(), name: '', qty: 1, price: 0, discount: 0, gst: 0 }]);
+    setItems((prev) => [{ id: uid(), name: '', qty: 1, price: 0, discount: 0, gst: 0 }, ...prev]);
   };
 
   const removeItem = (index: number) => {

@@ -1,0 +1,19 @@
+There are few problem in application 
+1) Due to just icon and without label i am not able to understand which icon is there for icon or trigger
+2) Whevenver i use already use service it does fetch the price of it
+3) Whenever i add multiple service it goes down i want whenever i add serivce it should be on top
+4) In customer i want filtering like By name by date by money and other
+5) In specific customer there is Total Purchases Paid and Outstanding i want it like Total Ammount, Paid, Pending
+6) Complete History - Work, Service & Payment i wna it rename it to like just Services
+7) The contact fetch is not working
+8) Remove pin and secret key
+9) Also in customer whenenever there work is mark as complete i could get option like to add there completed work it could be images or pdf or other
+10) Also i want my QR to share there i ussually have 2 QR so i also want report or mark it there like Shivam's QR or Suraj's QR so like that
+11) Throughout the application i just want 2 colour Blue and Green not other 
+12) For many tabs back button is not added whenver i click back directly the app closes 
+13) Throughout this application it has very large heading font size and boxes and its size and colorful icons i want vector which are only of one color
+14) Redesign the Pending money box which will properly show the name of customer serice invoice number date money and everything
+15) For adding any customer or updating it very complicated and diverse pls try to understand i want easy accessibility
+16) The pdf name is still not by name i want the name of customer should be the name of pdf or print or preview
+17) Other than this what do you think this project should have analyse complete projcet and give me the complete audit report 
+18) In bills i want like option of save where it will have all customer bills in pdf i can see directly witout going to any customer history 
